@@ -1,0 +1,62 @@
+seed: 42
+device: "cpu"
+
+model:
+  input_length: 500
+  num_classes: 5
+  hidden_dim: 128
+  bayes_hidden_dim: 64
+  dropout: 0.2
+
+training:
+  epochs: 5
+  batch_size: 32
+  lr: 0.001
+  weight_decay: 0.0
+  max_grad_norm: 0.0
+  use_lr_scheduler: false
+  lr_scheduler_factor: 0.5
+  lr_scheduler_patience: 3
+  lr_scheduler_min_lr: 0.000001
+  label_smoothing: 0.0
+  use_focal_loss: false
+  focal_gamma: 1.5
+  focal_alpha: 0.0
+  use_class_weights: false
+  class_weight_smoothing: 1.0
+  max_class_weight: 5.0
+  cls_loss_weight_start: 1.0
+  cls_loss_weight_end: 1.0
+  edl_loss_weight_start: 1.0
+  edl_loss_weight_end: 1.0
+  edl_var_weight_start: 0.3
+  edl_var_weight_end: 1.0
+  edl_evidence_cap: 25.0
+  beta_max: 0.001
+  beta_warmup_epochs: 3
+  phase1_epochs: 1
+  min_epochs_before_early_stop: 1
+  early_stopping_patience: 2
+  early_stopping_min_delta: 0.0001
+  final_finetune_epochs: 0
+  final_finetune_lr_factor: 0.5
+  final_finetune_cls_boost: 1.0
+
+data:
+  dataset_type: "synthetic"
+  manifest_root: "data"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+  train_samples: 512
+  val_samples: 128
+  test_samples: 128
+  ood_samples: 128
+
+experiments:
+  names: ["softmax", "mc_dropout", "deep_ensemble", "edl", "bnn", "hybrid"]
+  mc_passes: 20
+  ensemble_size: 3
+  output_dir: "outputs"
+  checkpoint_dir: "outputs/checkpoints"

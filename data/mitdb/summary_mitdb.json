@@ -1,0 +1,16 @@
+{
+  "records": 48,
+  "segments_total": 109543,
+  "classes": {
+    "N": 90559,
+    "Q": 8169,
+    "V": 7233,
+    "S": 2780,
+    "F": 802
+  },
+  "ood_classes": [
+    "Q"
+  ],
+  "window_size": 500,
+  "channel": 0
+}

@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+build/
+dist/
+*.egg-info/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments / env files
+.venv/
+venv/
+.env
+.env.*
+
+# IDE / OS files
+.DS_Store
+.vscode/
+.idea/
+
+# Experiment outputs
+outputs/
+
+# Generated datasets (keep manifests/metadata if needed)
+data/raw/
+data/mitdb/segments/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
+# Generated PDFs for local article builds
+article_hybrid_mitdb.pdf
+article_hybrid_mitdb_ieee.pdf
+
+# Local wheelhouse (offline install artifacts)
+wheelhouse/

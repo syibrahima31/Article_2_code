@@ -1,0 +1,4 @@
+signal_path,label,patient_id,is_ood
+signals/p001_rec1.npy,0,p001,false
+signals/p001_rec2.npy,1,p001,false
+signals/p099_rec1.npy,0,p099,true
