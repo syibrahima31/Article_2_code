@@ -11,6 +11,20 @@ Documentation complete:
 python -m src.main
 ```
 
+## Multi-seed
+
+Lancer plusieurs seeds automatiquement:
+
+```bash
+bash scripts/run_multiseed.sh
+```
+
+Agreger les resultats (`mean +- std`):
+
+```bash
+python scripts/summarize_multiseed.py
+```
+
 ## Environnement
 
 Creation du venv:

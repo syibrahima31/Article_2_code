@@ -110,3 +110,32 @@ ls -la outputs/mitdb
 ls -la outputs/mitdb/checkpoints
 cat data/mitdb/summary_mitdb.json
 ```
+
+## 11) Run multi-seed (automatique)
+
+Lance plusieurs entrainements avec seeds differents a partir de `configs/mitdb_article.yaml`:
+
+```bash
+bash scripts/run_multiseed.sh
+```
+
+Exemple avec seeds personnalises:
+
+```bash
+bash scripts/run_multiseed.sh configs/mitdb_article.yaml 42,43,44,45,46
+```
+
+## 12) Agreger les resultats multi-seed (mean +- std)
+
+```bash
+python scripts/summarize_multiseed.py
+```
+
+Exemple avec pattern/output personnalises:
+
+```bash
+python scripts/summarize_multiseed.py \
+  --pattern "outputs/mitdb_article_seed*/summary_table.csv" \
+  --output outputs/mitdb_multiseed_summary.csv \
+  --formatted-output outputs/mitdb_multiseed_summary_formatted.csv
+```
