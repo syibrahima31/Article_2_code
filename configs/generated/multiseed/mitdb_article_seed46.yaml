@@ -1,0 +1,64 @@
+seed: 46
+device: cpu
+model:
+  input_length: 500
+  num_classes: 5
+  hidden_dim: 256
+  bayes_hidden_dim: 128
+  dropout: 0.25
+training:
+  epochs: 80
+  batch_size: 128
+  lr: 0.0008
+  weight_decay: 0.0001
+  max_grad_norm: 1.0
+  use_lr_scheduler: true
+  lr_scheduler_factor: 0.5
+  lr_scheduler_patience: 4
+  lr_scheduler_min_lr: 1.0e-06
+  label_smoothing: 0.02
+  use_focal_loss: false
+  focal_gamma: 1.5
+  focal_alpha: 0.0
+  use_class_weights: true
+  class_weight_smoothing: 1.0
+  max_class_weight: 5.0
+  cls_loss_weight_start: 1.2
+  cls_loss_weight_end: 2.0
+  edl_loss_weight_start: 0.8
+  edl_loss_weight_end: 0.4
+  edl_var_weight_start: 0.2
+  edl_var_weight_end: 1.0
+  edl_evidence_cap: 20.0
+  beta_max: 0.001
+  beta_warmup_epochs: 15
+  phase1_epochs: 5
+  min_epochs_before_early_stop: 20
+  early_stopping_patience: 12
+  early_stopping_min_delta: 0.0005
+  final_finetune_epochs: 10
+  final_finetune_lr_factor: 0.3
+  final_finetune_cls_boost: 1.8
+data:
+  dataset_type: manifest
+  manifest_root: data/mitdb
+  train_manifest: train_manifest.csv
+  val_manifest: val_manifest.csv
+  test_manifest: test_manifest.csv
+  ood_manifest: ood_manifest.csv
+  train_samples: 0
+  val_samples: 0
+  test_samples: 0
+  ood_samples: 0
+experiments:
+  names:
+  - softmax
+  - mc_dropout
+  - deep_ensemble
+  - edl
+  - bnn
+  - hybrid
+  mc_passes: 30
+  ensemble_size: 5
+  output_dir: outputs/mitdb_article_seed46
+  checkpoint_dir: outputs/mitdb_article_seed46/checkpoints
