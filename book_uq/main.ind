@@ -1,0 +1,120 @@
+\begin{theindex}
+
+  \item a priori conjugué, \hyperpage{51}
+  \item applications médicales, \hyperpage{137}
+  \item APS, \hyperpage{127}
+
+  \indexspace
+
+  \item bayésien, \hyperpage{107}
+  \item biais-variance, \hyperpage{61}
+  \item Brier, \hyperpage{77}
+
+  \indexspace
+
+  \item calibration, \hyperpage{77}
+  \item classification probabiliste, \hyperpage{61}
+  \item classification sélective, \hyperpage{129}
+  \item classifieur de Bayes, \hyperpage{61}
+  \item conformal regression, \hyperpage{133}
+  \item covariance, \hyperpage{25}
+
+  \indexspace
+
+  \item densité, \hyperpage{15}
+  \item diagramme de fiabilité, \hyperpage{77}
+  \item Dirichlet, \hyperpage{115}
+    \subitem conjugaison, \hyperpage{51}
+  \item distance de Wasserstein, \hyperpage{43}
+  \item distribution shift, \hyperpage{101}
+  \item divergence, \hyperpage{43}
+  \item divergence de Kullback--Leibler, \hyperpage{43}
+  \item détection OOD, \hyperpage{103}
+
+  \indexspace
+
+  \item ECE, \hyperpage{77}, \hyperpage{95}
+  \item entropie, \hyperpage{35}
+  \item entropie conditionnelle, \hyperpage{35}
+  \item entropie croisée, \hyperpage{35}, \hyperpage{69}
+  \item entropie différentielle, \hyperpage{35}
+  \item espace mesuré, \hyperpage{3}
+  \item espérance, \hyperpage{25}
+  \item Evidential Deep Learning, \hyperpage{117}
+
+  \indexspace
+
+  \item fiabilité, \hyperpage{77}
+  \item fonction de répartition, \hyperpage{15}
+
+  \indexspace
+
+  \item incertitude, \hyperpage{89}
+  \item information mutuelle, \hyperpage{35}
+  \item inférence bayésienne, \hyperpage{51}
+  \item inférence variationnelle, \hyperpage{109}
+  \item inégalité de Jensen, \hyperpage{25}
+  \item inégalité de Markov, \hyperpage{25}
+  \item inégalité de Tchebychev, \hyperpage{25}
+
+  \indexspace
+
+  \item Jensen--Shannon, \hyperpage{43}
+
+  \indexspace
+
+  \item log-sum-exp, \hyperpage{69}
+  \item logique subjective, \hyperpage{113}
+  \item logits, \hyperpage{69}
+  \item loi de probabilité, \hyperpage{15}
+  \item loi des grands nombres, \hyperpage{25}
+
+  \indexspace
+
+  \item MAP, \hyperpage{51}
+  \item maximum de vraisemblance, \hyperpage{51}
+  \item mesure de probabilité, \hyperpage{3}
+  \item mesure image, \hyperpage{15}
+  \item MIT-BIH, \hyperpage{141}
+  \item métriques, \hyperpage{143}
+
+  \indexspace
+
+  \item netteté, \hyperpage{77}
+
+  \indexspace
+
+  \item Pinsker, \hyperpage{43}
+  \item probabilités, \hyperpage{3}
+  \item prédiction conforme, \hyperpage{121}
+
+  \indexspace
+
+  \item risque, \hyperpage{61}
+  \item régression probabiliste, \hyperpage{61}
+  \item résolution, \hyperpage{77}
+
+  \indexspace
+
+  \item score de confiance maximal, \hyperpage{69}
+  \item score propre, \hyperpage{77}
+  \item softmax, \hyperpage{69}
+  \item split conformal, \hyperpage{123}
+  \item surconfiance, \hyperpage{69}, \hyperpage{77}
+
+  \indexspace
+
+  \item taxonomie de l'incertitude, \hyperpage{91}
+  \item temperature scaling, \hyperpage{97}
+  \item température, \hyperpage{69}
+  \item transport optimal, \hyperpage{43}
+  \item tribu, \hyperpage{3}
+
+  \indexspace
+
+  \item variable aléatoire, \hyperpage{15}
+  \item variance, \hyperpage{25}
+  \item vraisemblance, \hyperpage{51}
+  \item vraisemblance négative, \hyperpage{61}
+
+\end{theindex}

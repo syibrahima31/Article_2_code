@@ -1,0 +1,47 @@
+\chapter*{Notations}
+\addcontentsline{toc}{chapter}{Notations}
+\markboth{Notations}{Notations}
+
+Sauf mention contraire, les vecteurs sont en gras minuscule ($\vx$), les
+matrices en gras majuscule ($\mW$), les scalaires en italique ($x$). On note
+$K$ le nombre de classes et $\Simplex^{K-1}$ le simplexe de probabilité.
+
+\begin{longtable}{p{0.22\linewidth} p{0.72\linewidth}}
+\toprule
+\textbf{Symbole} & \textbf{Signification} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Symbole} & \textbf{Signification} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$\R,\N,\Z$ & nombres réels, entiers naturels, entiers relatifs \\
+$\vx \in \R^d$ & vecteur d'entrée (caractéristiques) \\
+$y \in \{1,\dots,K\}$ & étiquette de classe \\
+$\Simplex^{K-1}$ & simplexe de probabilité de dimension $K-1$ \\
+$\model_{\vtheta}$ & modèle paramétré par $\vtheta$ \\
+$\vp = \softmax(\vz)$ & vecteur de probabilités prédites \\
+$\vz$ & vecteur de logits (avant softmax) \\
+$\prob(\cdot)$ & mesure de probabilité \\
+$\E[\cdot]$ & espérance \\
+$\Var(\cdot)$, $\Cov(\cdot)$ & variance, covariance \\
+$\Ent(\cdot)$ & entropie de Shannon \\
+$\MI(\cdot\,;\cdot)$ & information mutuelle \\
+$\KL{P}{Q}$ & divergence de Kullback--Leibler \\
+$\JS{P}{Q}$ & divergence de Jensen--Shannon \\
+$\Wass_p$ & distance de Wasserstein d'ordre $p$ \\
+$\Normal(\mu,\Sigma)$ & loi normale \\
+$\Dir(\valpha)$ & loi de Dirichlet de paramètres $\valpha$ \\
+$\Cat(\vp)$ & loi catégorielle \\
+$\valpha,\ \alpha_0=\sum_k \alpha_k$ & paramètres et force de Dirichlet \\
+$u = K/\alpha_0$ & masse d'incertitude (vacuité) en EDL \\
+$C(\vx)$ & ensemble de prédiction conforme \\
+$\hq$ & seuil (quantile) conforme \\
+$1-\alpha$ & niveau de couverture cible \\
+$\one\{\cdot\}$ & fonction indicatrice \\
+$\data$ & jeu de données \\
+$\loss$ & fonction de perte \\
+\end{longtable}
+\clearpage

@@ -1,0 +1,604 @@
+\chapter{Variables aléatoires et lois de probabilité}
+\label{chap:variables_aleatoires}
+\index{variable aléatoire}\index{loi de probabilité}\index{fonction de répartition}
+\index{densité}\index{mesure image}
+
+\intuition{Un espace probabilisé $(\Omega,\mathcal{F},\prob)$ décrit
+« les possibles » de façon abstraite. Mais en pratique on n'observe pas
+$\omega$ : on observe un \emph{nombre} qui en dépend (une amplitude ECG, un
+logit, une étiquette codée $0/1$). Une \emph{variable aléatoire} est exactement
+cela : une fonction qui transporte le hasard de $\Omega$ vers $\R$. Toute la
+modélisation probabiliste en apprentissage \textemdash{} softmax, densités,
+vraisemblances, échantillonnage \textemdash{} se joue au niveau de la \emph{loi}
+de ces variables, c'est-à-dire la mesure qu'elles induisent sur $\R$.}
+
+\section{Intuition et motivation}
+\label{sec:variables_aleatoires:intuition}
+
+Reprenons le \autoref{chap:probabilites}. Nous savons mesurer la probabilité
+d'un événement $A\subseteq\Omega$. Mais un réseau de neurones ne manipule pas
+des $\omega$ abstraits : il produit des réels (logits, scores) et reçoit des
+réels (pixels, échantillons ECG). Il nous faut donc un pont entre l'univers
+$\Omega$ et l'espace des observations $\R$ (ou $\R^d$). Ce pont est une
+fonction $X:\Omega\to\R$. Pour pouvoir parler de « la probabilité que $X$ tombe
+dans un intervalle », il faut que les ensembles $\{X\in B\}$ soient des
+événements mesurables : c'est la condition de \emph{mesurabilité}.
+
+\idee{Une variable aléatoire ne contient « rien d'aléatoire » en soi : c'est
+une fonction \emph{déterministe}. L'aléa vient de l'argument $\omega$, tiré
+selon $\prob$. La variable se contente de \emph{traduire} cet aléa en nombres,
+et sa \emph{loi} en résume tout le comportement probabiliste.}
+
+\section{Un exemple concret}
+\label{sec:variables_aleatoires:exemple}
+
+Sur l'expérience « tirer un patient au hasard », on peut définir simultanément :
+$Y(\omega) = 1$ si le patient est malade, $0$ sinon (variable \emph{discrète},
+à valeurs dans $\{0,1\}$) ; et $A(\omega)$ l'amplitude maximale de son onde~R en
+millivolts (variable \emph{continue}, à valeurs dans $\R_{+}$). La première suit
+une loi de Bernoulli, la seconde une loi à densité. Nous verrons que ces deux
+mondes \textemdash{} discret et continu \textemdash{} se traitent de façon
+unifiée par la \emph{fonction de répartition}.
+
+\section{Repères historiques}
+\label{sec:variables_aleatoires:histoire}
+
+La notion de variable aléatoire se dégage progressivement chez Tchebychev et
+Kolmogorov. La formalisation comme \emph{fonction mesurable} est solidaire de
+l'intégrale de Lebesgue (1902) : c'est elle qui permet de définir l'espérance
+(\autoref{chap:esperance_variance}) comme une intégrale, et d'unifier sommes
+discrètes et intégrales continues.
+
+\section{Variable aléatoire : définition mesurable}
+\label{sec:variables_aleatoires:def}
+
+\begin{definition}[Variable aléatoire réelle]
+\label{def:variables_aleatoires:va}
+Soit $(\Omega,\mathcal{F},\prob)$ un espace probabilisé. Une application
+$X:\Omega\to\R$ est une \emph{variable aléatoire} (réelle) si elle est
+\emph{mesurable}, c'est-à-dire si
+\begin{equation}
+  \forall B\in\mathcal{B}(\R),\qquad
+  X^{-1}(B) = \{\omega\in\Omega : X(\omega)\in B\}\ \in\ \mathcal{F}.
+  \label{eq:variables_aleatoires:mesurable}
+\end{equation}
+On note couramment $\{X\in B\} := X^{-1}(B)$ et $\prob(X\in B) :=
+\prob(X^{-1}(B))$.
+\end{definition}
+
+Vérifier \eqref{eq:variables_aleatoires:mesurable} pour \emph{tous} les
+boréliens semble redoutable. Le théorème suivant le réduit à une condition sur
+les seuls intervalles $(-\infty,a]$, qui engendrent $\mathcal{B}(\R)$.
+
+\begin{theoreme}[Critère de mesurabilité]
+\label{thm:variables_aleatoires:critere}
+$X:\Omega\to\R$ est une variable aléatoire si et seulement si
+\begin{equation}
+  \forall a\in\R,\qquad \{X\le a\} = X^{-1}\bigl((-\infty,a]\bigr)\in\mathcal{F}.
+  \label{eq:variables_aleatoires:critere}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Le sens direct est immédiat car $(-\infty,a]\in\mathcal{B}(\R)$. Pour la
+réciproque, on emploie le \emph{principe des bons ensembles}. Posons
+\[
+  \mathcal{G} = \bigl\{ B\subseteq\R : X^{-1}(B)\in\mathcal{F} \bigr\}.
+\]
+On vérifie que $\mathcal{G}$ est une tribu : $X^{-1}(\R)=\Omega\in\mathcal{F}$ ;
+$X^{-1}(B^{c}) = (X^{-1}(B))^{c}\in\mathcal{F}$ par stabilité de $\mathcal{F}$ ;
+et $X^{-1}\bigl(\bigcup_n B_n\bigr) = \bigcup_n X^{-1}(B_n)\in\mathcal{F}$, car
+l'image réciproque commute avec les opérations ensemblistes. Par hypothèse
+\eqref{eq:variables_aleatoires:critere}, $\mathcal{G}$ contient tous les
+$(-\infty,a]$. Comme $\mathcal{G}$ est une tribu contenant une famille
+génératrice de $\mathcal{B}(\R)$, elle contient $\mathcal{B}(\R)$ tout entière
+(par minimalité de la tribu engendrée,
+\autoref{def:probabilites:engendree}). Donc
+\eqref{eq:variables_aleatoires:mesurable} est satisfaite.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \draw[rounded corners,thick,fill=gray!6] (-0.2,-0.2) rectangle (3.2,3.0);
+  \node at (2.7,2.6) {$\Omega$};
+  \draw[thick,fill=blue!12] (1.2,1.4) ellipse (0.9 and 0.7);
+  \node at (1.2,1.4) {\small $\{X\in B\}$};
+  \draw[->,very thick] (3.5,1.4) -- (5.3,1.4) node[midway,above]{$X$};
+  \draw[thick] (5.6,0) -- (9.6,0) node[right]{$\R$};
+  \draw[thick,blue!60!black,line width=2pt] (7.0,0) -- (8.4,0);
+  \node[blue!60!black] at (7.7,-0.35) {\small $B$};
+  \foreach \x in {6.0,6.4,6.8,8.8,9.2} \fill (\x,0) circle (1pt);
+  \draw[->] (1.9,1.0) .. controls (4.5,-0.3) .. (7.6,-0.05);
+  \node[align=center,font=\footnotesize] at (4.6,2.3)
+    {un événement mesurable\\ $X^{-1}(B)\in\mathcal{F}$};
+\end{tikzpicture}
+\caption{Une variable aléatoire $X$ transporte les boréliens $B\subseteq\R$
+vers des événements $X^{-1}(B)\in\mathcal{F}$. La mesurabilité garantit que
+« $X$ tombe dans $B$ » est toujours un événement auquel $\prob$ donne un sens.}
+\label{fig:variables_aleatoires:map}
+\end{figure}
+
+\section{Loi d'une variable aléatoire (mesure image)}
+\label{sec:variables_aleatoires:loi}
+
+\begin{definition}[Loi, ou distribution]
+\label{def:variables_aleatoires:loi}
+La \emph{loi} (ou distribution) de $X$ est la mesure $\prob_X$ sur
+$(\R,\mathcal{B}(\R))$ définie comme la \emph{mesure image} de $\prob$ par $X$ :
+\begin{equation}
+  \prob_X(B) := \prob\bigl(X^{-1}(B)\bigr) = \prob(X\in B),\qquad
+  B\in\mathcal{B}(\R).
+  \label{eq:variables_aleatoires:loi}
+\end{equation}
+\end{definition}
+
+\begin{proposition}
+\label{prop:variables_aleatoires:loimesure}
+$\prob_X$ est une mesure de probabilité sur $(\R,\mathcal{B}(\R))$.
+\end{proposition}
+
+\begin{proof}
+Positivité et $\prob_X(\R)=\prob(\Omega)=1$ sont immédiates. Pour la
+$\sigma$-additivité, si les $B_n$ sont disjoints, leurs préimages
+$X^{-1}(B_n)$ le sont aussi, et $X^{-1}(\bigcup_n B_n)=\bigcup_n X^{-1}(B_n)$ ;
+on applique la $\sigma$-additivité de $\prob$
+(\autoref{def:probabilites:proba}).
+\end{proof}
+
+\attention{Deux variables aléatoires \emph{distinctes} comme fonctions peuvent
+avoir la \emph{même} loi (par exemple $X$ et $-X$ pour une loi symétrique). En
+apprentissage, ce qui compte presque toujours est la loi $\prob_X$, pas
+l'application $X$ elle-même. On écrit $X\stackrel{d}{=}Y$ pour « $X$ et $Y$ ont
+même loi ».}
+
+\section{Fonction de répartition}
+\label{sec:variables_aleatoires:cdf}
+
+\begin{definition}[Fonction de répartition]
+\label{def:variables_aleatoires:cdf}
+La \emph{fonction de répartition} (\emph{cumulative distribution function},
+CDF) de $X$ est
+\begin{equation}
+  F_X(a) := \prob(X\le a) = \prob_X\bigl((-\infty,a]\bigr),\qquad a\in\R.
+  \label{eq:variables_aleatoires:cdf}
+\end{equation}
+\end{definition}
+
+\begin{theoreme}[Caractérisation des fonctions de répartition]
+\label{thm:variables_aleatoires:cdf}
+Une fonction $F:\R\to[0,1]$ est la CDF d'une variable aléatoire si et seulement
+si :
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+  \item $F$ est \emph{croissante} (au sens large) ;
+  \item $F$ est \emph{continue à droite} : $\lim_{h\downarrow 0}F(a+h)=F(a)$ ;
+  \item $\lim_{a\to-\infty}F(a)=0$ et $\lim_{a\to+\infty}F(a)=1$.
+\end{enumerate}
+\end{theoreme}
+
+\begin{proof}
+\emph{Nécessité.} (i) Si $a\le b$ alors $(-\infty,a]\subseteq(-\infty,b]$, donc
+$F(a)\le F(b)$ par monotonie de $\prob_X$
+(\autoref{prop:probabilites:monotonie}). (ii) Soit $a_n\downarrow a$ ; les
+$(-\infty,a_n]$ décroissent vers $(-\infty,a]$, donc par continuité
+décroissante des mesures (\autoref{thm:probabilites:continuite}b),
+$F(a_n)=\prob_X((-\infty,a_n])\to\prob_X((-\infty,a])=F(a)$, ce qui est la
+continuité à droite. (iii) De même, $(-\infty,n]\uparrow\R$ donne $F(n)\to 1$
+par continuité croissante, et $(-\infty,-n]\downarrow\varnothing$ donne
+$F(-n)\to 0$.
+
+\emph{Suffisance.} Réciproquement, étant donné $F$ vérifiant (i)--(iii), le
+théorème d'extension de Carathéodory construit une unique mesure de probabilité
+$\mu$ sur $(\R,\mathcal{B}(\R))$ telle que $\mu((-\infty,a])=F(a)$ ; la variable
+identité $X(\omega)=\omega$ sur $(\R,\mathcal{B}(\R),\mu)$ admet alors $F$ pour
+CDF. (La construction de Carathéodory est rappelée en
+\autoref{app:proofs}.)
+\end{proof}
+
+\begin{proposition}[Probabilité d'un intervalle]
+\label{prop:variables_aleatoires:intervalle}
+Pour $a<b$, $\prob(a<X\le b)=F_X(b)-F_X(a)$, et $\prob(X=a)=F_X(a)-F_X(a^{-})$,
+où $F_X(a^{-})=\lim_{h\downarrow0}F_X(a-h)$. En particulier $X$ est
+\emph{continue} (sans atome) en $a$ ssi $F_X$ est continue en $a$.
+\end{proposition}
+
+\begin{proof}
+$(-\infty,b]=(-\infty,a]\sqcup(a,b]$ (union disjointe), d'où par additivité
+$F_X(b)=F_X(a)+\prob(a<X\le b)$. Pour l'atome, $\{X=a\}=\bigcap_n(a-\tfrac1n,a]$,
+suite décroissante ; la continuité décroissante donne
+$\prob(X=a)=\lim_n[F_X(a)-F_X(a-\tfrac1n)]=F_X(a)-F_X(a^{-})$.
+\end{proof}
+
+\section{Variables discrètes}
+\label{sec:variables_aleatoires:discretes}
+
+\begin{definition}[Variable discrète, fonction de masse]
+\label{def:variables_aleatoires:discrete}
+$X$ est \emph{discrète} si elle prend ses valeurs dans un ensemble au plus
+dénombrable $\{x_1,x_2,\dots\}$. Sa \emph{fonction de masse} (\emph{pmf}) est
+$p_X(x_i)=\prob(X=x_i)$, avec $p_X(x_i)\ge0$ et $\sum_i p_X(x_i)=1$. La CDF est
+une fonction en escalier : $F_X(a)=\sum_{x_i\le a}p_X(x_i)$.
+\end{definition}
+
+\begin{exemple}[Lois discrètes fondamentales]
+\label{ex:variables_aleatoires:discretes}
+\leavevmode
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Bernoulli} $\Bern(\theta)$ : $X\in\{0,1\}$, $\prob(X=1)=\theta$.
+  Modèle d'une étiquette binaire « malade / sain ».
+  \item \textbf{Binomiale} $\mathrm{Bin}(n,\theta)$ :
+  $p_X(k)=\binom{n}{k}\theta^k(1-\theta)^{n-k}$. Nombre de succès sur $n$ essais
+  indépendants (cf.\ l'estimateur Monte Carlo du
+  \autoref{chap:probabilites}).
+  \item \textbf{Catégorielle} $\Cat(\vp)$ : $X\in\{1,\dots,K\}$,
+  $\prob(X=k)=p_k$, $\sum_k p_k=1$. C'est \emph{la} loi de sortie d'un
+  classifieur softmax (\autoref{chap:softmax_crossentropy}).
+  \item \textbf{Poisson} $\mathcal{P}(\lambda)$ :
+  $p_X(k)=e^{-\lambda}\lambda^k/k!$. Comptages d'événements rares.
+\end{itemize}
+\end{exemple}
+
+\section{Variables continues et densités}
+\label{sec:variables_aleatoires:continues}
+
+\begin{definition}[Variable à densité]
+\label{def:variables_aleatoires:densite}
+$X$ est \emph{à densité} (absolument continue) s'il existe une fonction
+$f_X\ge0$, intégrable, telle que
+\begin{equation}
+  F_X(a)=\int_{-\infty}^{a}f_X(t)\,\mathrm{d}t,\qquad
+  \prob(X\in B)=\int_B f_X(t)\,\mathrm{d}t.
+  \label{eq:variables_aleatoires:densite}
+\end{equation}
+La fonction $f_X$ est la \emph{densité} (\emph{pdf}) de $X$ ; elle vérifie
+$\int_\R f_X=1$ et, aux points de continuité, $f_X=F_X'$.
+\end{definition}
+
+\attention{Une densité \emph{n'est pas} une probabilité : $f_X(x)$ peut excéder
+$1$ (par exemple une gaussienne très piquée). Seule son intégrale sur un
+ensemble est une probabilité. De plus, pour $X$ continue, $\prob(X=x)=0$ pour
+tout $x$ : un événement de probabilité nulle n'est pas impossible.}
+
+\begin{exemple}[Lois continues fondamentales]
+\label{ex:variables_aleatoires:continues}
+\leavevmode
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Uniforme} $\Unif([0,1])$ : $f_X(x)=\one\{0\le x\le1\}$. Brique
+  de base de l'échantillonnage (\autoref{sec:variables_aleatoires:inverse}).
+  \item \textbf{Normale} $\Normal(\mu,\sigma^2)$ :
+  $f_X(x)=\frac{1}{\sigma\sqrt{2\pi}}\exp\!\bigl(-\frac{(x-\mu)^2}{2\sigma^2}\bigr)$.
+  Omniprésente (théorème central limite, bruit aléatorique gaussien).
+  \item \textbf{Exponentielle} $\mathcal{E}(\lambda)$ :
+  $f_X(x)=\lambda e^{-\lambda x}\one\{x\ge0\}$. Durées d'attente.
+  \item \textbf{Beta} $\Betadist(\alpha,\beta)$ sur $[0,1]$ : a priori conjugué
+  de Bernoulli, cas particulier de la loi de Dirichlet
+  (\autoref{chap:dirichlet_incertitude}), pierre angulaire de l'EDL.
+\end{itemize}
+\end{exemple}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=4.4cm,domain=-4:4,samples=120,
+  axis lines=left,xlabel={$x$},ylabel={$f_X(x)$},ymin=0,
+  ticklabel style={font=\scriptsize}]
+\addplot[blue!60!black,thick]{exp(-x^2/2)/sqrt(2*pi)};
+\addplot[blue!15,fill,domain=-4:-1,opacity=0.6]{exp(-x^2/2)/sqrt(2*pi)}\closedcycle;
+\end{axis}
+\end{tikzpicture}
+\caption{Densité $\Normal(0,1)$ ; l'aire grisée est $F_X(-1)$.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=4.4cm,domain=-4:4,samples=120,
+  axis lines=left,xlabel={$a$},ylabel={$F_X(a)$},ymin=0,ymax=1,
+  ticklabel style={font=\scriptsize}]
+\addplot[red!60!black,thick]{1/(1+exp(-1.702*x))};
+\end{axis}
+\end{tikzpicture}
+\caption{Fonction de répartition correspondante.}
+\end{subfigure}
+\caption{Densité (gauche) et fonction de répartition (droite) de la loi
+normale centrée réduite. La CDF est l'intégrale de la densité
+\eqref{eq:variables_aleatoires:densite}.}
+\label{fig:variables_aleatoires:normale}
+\end{figure}
+
+\section{Vecteurs aléatoires, lois jointes et indépendance}
+\label{sec:variables_aleatoires:vecteurs}
+
+\begin{definition}[Vecteur aléatoire, loi jointe, marginales]
+\label{def:variables_aleatoires:vecteur}
+Un \emph{vecteur aléatoire} est une application mesurable
+$\vX=(X_1,\dots,X_d):\Omega\to\R^d$. Sa \emph{loi jointe} est la mesure image
+$\prob_{\vX}$ sur $\R^d$, de CDF jointe $F_{\vX}(\vx)=\prob(X_1\le x_1,\dots,
+X_d\le x_d)$. Les \emph{lois marginales} sont les lois $\prob_{X_i}$ des
+composantes, obtenues en « oubliant » les autres.
+\end{definition}
+
+\begin{definition}[Indépendance de variables aléatoires]
+\label{def:variables_aleatoires:independance}
+$X_1,\dots,X_d$ sont \emph{indépendantes} si pour tous boréliens
+$B_1,\dots,B_d$,
+\begin{equation}
+  \prob(X_1\in B_1,\dots,X_d\in B_d)=\prod_{i=1}^d\prob(X_i\in B_i).
+  \label{eq:variables_aleatoires:independance}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Caractérisations de l'indépendance]
+\label{prop:variables_aleatoires:independance}
+L'indépendance \eqref{eq:variables_aleatoires:independance} équivaut à la
+factorisation de la CDF jointe $F_{\vX}(\vx)=\prod_i F_{X_i}(x_i)$, et, dans le
+cas à densité, à la factorisation $f_{\vX}(\vx)=\prod_i f_{X_i}(x_i)$.
+\end{proposition}
+
+\begin{proof}[Idée de preuve]
+La factorisation de la CDF est le cas particulier $B_i=(-\infty,x_i]$ de
+\eqref{eq:variables_aleatoires:independance}. Réciproquement, les pavés
+$\prod_i(-\infty,x_i]$ engendrent $\mathcal{B}(\R^d)$ et forment un
+$\pi$-système ; deux mesures qui coïncident sur un $\pi$-système générateur
+coïncident partout (lemme d'unicité, \autoref{app:proofs}), d'où l'équivalence.
+La version densité s'obtient en dérivant.
+\end{proof}
+
+\idee{L'hypothèse \iid{} (« indépendantes et identiquement distribuées ») des
+données d'entraînement est précisément
+\eqref{eq:variables_aleatoires:independance} avec des marginales identiques.
+Nous verrons au \autoref{part:conformal} que la prédiction conforme l'affaiblit
+en \emph{échangeabilité}, une hypothèse strictement plus faible.}
+
+\section{Transformation de variables}
+\label{sec:variables_aleatoires:transformation}
+
+\begin{theoreme}[Changement de variable monotone]
+\label{thm:variables_aleatoires:changement}
+Soit $X$ de densité $f_X$ à support $I\subseteq\R$, et $g:I\to\R$ une bijection
+\emph{strictement monotone} et continûment dérivable, de réciproque $g^{-1}$.
+Alors $Y=g(X)$ admet la densité
+\begin{equation}
+  f_Y(y)=f_X\bigl(g^{-1}(y)\bigr)\,\Bigl|\tfrac{\mathrm{d}}{\mathrm{d}y}
+  g^{-1}(y)\Bigr|,\qquad y\in g(I).
+  \label{eq:variables_aleatoires:changement}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Supposons $g$ strictement croissante (le cas décroissant est symétrique).
+Alors $\{Y\le y\}=\{g(X)\le y\}=\{X\le g^{-1}(y)\}$, donc
+$F_Y(y)=F_X(g^{-1}(y))$. En dérivant par la règle de composition,
+$f_Y(y)=f_X(g^{-1}(y))\,(g^{-1})'(y)$, et $(g^{-1})'>0$ pour $g$ croissante.
+Si $g$ est décroissante, $\{Y\le y\}=\{X\ge g^{-1}(y)\}$ donne
+$F_Y(y)=1-F_X(g^{-1}(y))$, d'où $f_Y(y)=-f_X(g^{-1}(y))(g^{-1})'(y)$ avec
+$(g^{-1})'<0$ : dans les deux cas, le facteur est la valeur absolue
+$|(g^{-1})'(y)|$.
+\end{proof}
+
+\begin{exemple}
+Si $X\sim\Normal(0,1)$ et $Y=\mu+\sigma X$ ($\sigma>0$), alors
+$g^{-1}(y)=(y-\mu)/\sigma$ et $|(g^{-1})'(y)|=1/\sigma$, d'où
+$f_Y(y)=\frac{1}{\sigma}\,\frac{1}{\sqrt{2\pi}}e^{-(y-\mu)^2/(2\sigma^2)}$ :
+on retrouve $\Normal(\mu,\sigma^2)$. La transformation affine d'une gaussienne
+reste gaussienne.
+\end{exemple}
+
+\section{Simulation : la transformation inverse}
+\label{sec:variables_aleatoires:inverse}
+
+Comment échantillonner une loi arbitraire à partir du seul générateur
+uniforme dont disposent les ordinateurs ? La réponse est le théorème suivant,
+fondement de toute simulation.
+
+\begin{definition}[Inverse généralisée]
+Pour une CDF $F$, l'\emph{inverse généralisée} (fonction quantile) est
+$F^{-1}(u)=\inf\{x\in\R : F(x)\ge u\}$, $u\in(0,1)$.
+\end{definition}
+
+\begin{theoreme}[Transformation inverse]
+\label{thm:variables_aleatoires:inverse}
+Soit $U\sim\Unif([0,1])$ et $F$ une CDF. Alors $X:=F^{-1}(U)$ a pour fonction de
+répartition $F$. Réciproquement, si $X$ est continue de CDF $F$, alors
+$F(X)\sim\Unif([0,1])$ (transformée intégrale de probabilité).
+\end{theoreme}
+
+\begin{proof}
+La propriété clé de l'inverse généralisée est l'équivalence
+$F^{-1}(u)\le x \iff u\le F(x)$ (vraie car $F$ est croissante et continue à
+droite). Donc
+\[
+  \prob(X\le x)=\prob\bigl(F^{-1}(U)\le x\bigr)
+  =\prob\bigl(U\le F(x)\bigr)=F(x),
+\]
+la dernière égalité venant de $\prob(U\le u)=u$ pour $U$ uniforme. Pour la
+réciproque, si $F$ est continue et strictement croissante,
+$\prob(F(X)\le u)=\prob(X\le F^{-1}(u))=F(F^{-1}(u))=u$, donc $F(X)$ est
+uniforme.
+\end{proof}
+
+\begin{algorithm}[H]
+\caption{Échantillonnage par transformation inverse}
+\label{algo:variables_aleatoires:inverse}
+\KwIn{fonction quantile $F^{-1}$ ; nombre d'échantillons $N$}
+\KwOut{échantillons $x^{(1)},\dots,x^{(N)}$ de loi $F$}
+\For{$n\leftarrow 1$ \KwTo $N$}{
+  tirer $u^{(n)}\sim\Unif([0,1])$\;
+  $x^{(n)} \leftarrow F^{-1}(u^{(n)})$\;
+}
+\Return $(x^{(1)},\dots,x^{(N)})$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} On tire un uniforme (ligne~2), puis on le « pousse »
+à travers la fonction quantile (ligne~3). Le \autoref{thm:variables_aleatoires:inverse}
+garantit que les $x^{(n)}$ suivent exactement la loi cible. Pour
+l'exponentielle $\mathcal{E}(\lambda)$, $F(x)=1-e^{-\lambda x}$ s'inverse
+explicitement en $F^{-1}(u)=-\ln(1-u)/\lambda$.
+
+\section{Implémentation en Python}
+\label{sec:variables_aleatoires:code}
+
+On vérifie la transformation inverse sur la loi exponentielle en comparant la
+CDF empirique des échantillons à la CDF théorique.
+
+\begin{lstlisting}[caption={Échantillonnage d'une loi exponentielle par
+transformation inverse et vérification de la CDF.},
+label={lst:variables_aleatoires:inverse}]
+import numpy as np
+
+rng = np.random.default_rng(0)
+N, lam = 100_000, 1.5
+
+# 1) transformation inverse : x = -ln(1-u)/lambda
+u = rng.random(N)
+x = -np.log(1.0 - u) / lam
+
+# 2) CDF empirique vs theorique en quelques points
+for a in [0.5, 1.0, 2.0, 3.0]:
+    emp = np.mean(x <= a)                 # F empirique
+    theo = 1.0 - np.exp(-lam * a)         # F theorique
+    print(f"a={a:.1f}  F_emp={emp:.4f}  F_theo={theo:.4f}")
+
+# Sortie typique :
+# a=0.5  F_emp=0.5277  F_theo=0.5276
+# a=1.0  F_emp=0.7773  F_theo=0.7769
+# a=2.0  F_emp=0.9504  F_theo=0.9502
+# a=3.0  F_emp=0.9889  F_theo=0.9889
+\end{lstlisting}
+
+\noindent
+L'accord confirme le \autoref{thm:variables_aleatoires:inverse} : à partir du
+seul uniforme, on simule n'importe quelle loi dont on connaît la fonction
+quantile. C'est ce mécanisme qui sous-tend l'échantillonnage de Monte Carlo
+utilisé dans tout l'ouvrage.
+
+\section{Analyse, limites et variantes}
+\label{sec:variables_aleatoires:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Lois mixtes et singulières.} Toutes les lois ne sont pas
+  discrètes ou à densité : une loi peut mélanger un atome et une partie
+  continue (par exemple le temps de séjour censuré), voire être \emph{singulière}
+  (escalier de Cantor). La fonction de répartition, elle, existe toujours et les
+  caractérise toutes (\autoref{thm:variables_aleatoires:cdf}).
+  \item \textbf{Dimension élevée.} En grande dimension, l'échantillonnage par
+  transformation inverse devient impraticable (pas de quantile en forme close) ;
+  on recourt à l'acceptation-rejet, aux méthodes MCMC ou au \emph{reparameterization
+  trick} des modèles génératifs, tous fondés sur le
+  \autoref{thm:variables_aleatoires:changement}.
+  \item \textbf{Lien UQ.} La sortie d'un classifieur est un vecteur aléatoire
+  sur le simplexe ; sa loi (catégorielle pour un point, Dirichlet pour une
+  croyance épistémique) est l'objet central des
+  \autoref{part:edl} et~\ref{part:conformal}.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:variables_aleatoires:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Pourquoi exiger la mesurabilité ? »] Sans elle, $\prob(X\in B)$
+  n'aurait pas de sens pour certains $B$. Le
+  \autoref{thm:variables_aleatoires:critere} montre qu'en pratique la condition
+  est toujours satisfaite (toute fonction continue ou continue par morceaux est
+  mesurable).
+  \item[« Densité ou masse : comment unifier ? »] Par la fonction de répartition,
+  ou plus profondément par l'intégrale par rapport à une \emph{mesure de
+  référence} (comptage pour le discret, Lebesgue pour le continu), introduite au
+  \autoref{chap:esperance_variance}.
+  \item[« $f_X(x)>1$, est-ce un bug ? »] Non : une densité n'est pas bornée par
+  $1$ ; seule son intégrale l'est.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Une variable aléatoire est une fonction \emph{mesurable} $X:\Omega\to\R$ ; sa
+\emph{loi} $\prob_X$ est la mesure image qu'elle induit sur $\R$, entièrement
+résumée par la \emph{fonction de répartition} $F_X$. Les lois discrètes
+(décrites par une fonction de masse) et continues (décrites par une densité) ne
+sont que deux faces d'un même objet, unifiées par $F_X$. L'indépendance se lit
+comme une factorisation de la loi jointe ; les transformations de variables se
+calculent via le jacobien ; et la transformation inverse permet de simuler toute
+loi à partir d'un simple uniforme.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Mesurabilité $\iff$ $\{X\le a\}$ est un événement pour tout $a$.
+  \item Tout le comportement probabiliste de $X$ tient dans sa loi $\prob_X$
+  (équivalente à $F_X$).
+  \item Une densité n'est pas une probabilité ; $\prob(X=x)=0$ pour $X$ continue.
+  \item Transformation inverse : $F^{-1}(U)$ a pour loi $F$ \textemdash{} moteur
+  de la simulation.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Interpréter $f_X(x)$ comme une probabilité.
+  \item Oublier la valeur absolue du jacobien dans
+  \eqref{eq:variables_aleatoires:changement}.
+  \item Confondre « $\prob(X=x)=0$ » et « impossible ».
+  \item Croire que même loi $\Rightarrow$ même variable (faux : $X$ et $-X$).
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:variables_aleatoires:1}
+Soit $X\sim\Unif([0,1])$ et $Y=-\ln X$. Déterminer la loi de $Y$ par le
+\autoref{thm:variables_aleatoires:changement}.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:variables_aleatoires:2}
+Montrer que si $X$ est continue de CDF $F$, alors $F(X)\sim\Unif([0,1])$, puis
+en déduire une méthode pour tester si un échantillon suit une loi donnée.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:variables_aleatoires:3}
+Soit $X,Y$ indépendantes, $X\sim\Bern(p)$, $Y\sim\Bern(q)$. Calculer la loi de
+$Z=X+Y$ et vérifier qu'elle n'est binomiale que si $p=q$.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:variables_aleatoires:1}.}
+$g(x)=-\ln x$ est décroissante sur $(0,1]$, $g^{-1}(y)=e^{-y}$ pour $y\ge0$,
+$|(g^{-1})'(y)|=e^{-y}$. Comme $f_X\equiv1$ sur $[0,1]$,
+$f_Y(y)=1\cdot e^{-y}=e^{-y}\one\{y\ge0\}$ : $Y\sim\mathcal{E}(1)$, loi
+exponentielle de paramètre $1$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:variables_aleatoires:2}.}
+C'est la réciproque du \autoref{thm:variables_aleatoires:inverse} :
+$\prob(F(X)\le u)=\prob(X\le F^{-1}(u))=F(F^{-1}(u))=u$, donc $F(X)$ est
+uniforme. \emph{Application} : pour tester si des données $x^{(i)}$ suivent une
+loi $F_0$, on transforme $u^{(i)}=F_0(x^{(i)})$ et l'on vérifie l'uniformité des
+$u^{(i)}$ (graphique quantile-quantile, test de Kolmogorov--Smirnov). \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:variables_aleatoires:3}.}
+$Z\in\{0,1,2\}$ avec, par indépendance,
+$\prob(Z=0)=(1-p)(1-q)$, $\prob(Z=2)=pq$, et
+$\prob(Z=1)=p(1-q)+q(1-p)$. Si $p=q$, on retrouve $\mathrm{Bin}(2,p)$ :
+$(1-p)^2,\ 2p(1-p),\ p^2$. Sinon, $Z$ n'est pas binomiale car une binomiale
+$\mathrm{Bin}(2,r)$ imposerait $r^2=pq$ \emph{et} $(1-r)^2=(1-p)(1-q)$, système
+sans solution dès que $p\neq q$. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Comment échantillonner efficacement des lois implicites de très grande
+  dimension (modèles génératifs profonds) en préservant des garanties sur la
+  loi obtenue ?
+  \item La transformée intégrale de probabilité fournit-elle un test de
+  calibration (PIT) exploitable pour l'UQ ? \emph{Voir}
+  \autoref{chap:mesures_calibration}.
+  \item Peut-on définir une « loi » sur des espaces non standards (graphes,
+  ensembles de prédiction) tout en conservant les garanties conformes ?
+  \emph{Voir} \autoref{part:conformal}.
+\end{itemize}
+
+\section*{Références}
+Exposés de référence : \citet{bishop2006pattern} et \citet{murphy2012machine}
+pour la perspective apprentissage, \citet{cover2006elements} pour le lien avec
+l'information. La construction mesure-théorique complète (Carathéodory,
+$\pi$-systèmes) est rappelée en \autoref{app:proofs}.

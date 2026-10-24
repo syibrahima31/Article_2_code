@@ -3,7 +3,7 @@ from __future__ import annotations
 import torch
 from torch import nn
 
-from src.models.backbone import ECGBackbone
+from src.models.backbone_registry import build_backbone
 from src.models.bayesian_layers import BayesianLinear
 from src.models.edl_head import EDLHead
 
@@ -16,9 +16,10 @@ class HybridBNNEDLModel(nn.Module):
         bayes_hidden_dim: int,
         num_classes: int,
         evidence_cap: float | None = None,
+        backbone_type: str = "mlp",
     ) -> None:
         super().__init__()
-        self.backbone = ECGBackbone(input_length=input_length, hidden_dim=hidden_dim)
+        self.backbone: nn.Module = build_backbone(backbone_type, input_length, hidden_dim)
         self.bayes = BayesianLinear(hidden_dim, bayes_hidden_dim)
         self.act = nn.ReLU()
         self.edl_head = EDLHead(bayes_hidden_dim, num_classes, evidence_cap=evidence_cap)

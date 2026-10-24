@@ -1,0 +1,462 @@
+\chapter{Classification et régression probabilistes}
+\label{chap:classification_regression}
+\index{classification probabiliste}\index{régression probabiliste}
+\index{risque}\index{biais-variance}\index{vraisemblance négative}\index{classifieur de Bayes}
+
+\intuition{L'apprentissage supervisé ne cherche pas à prédire une valeur, mais
+une \emph{distribution} : $p(y\given\vx)$. C'est ce changement de point de vue
+qui rend l'incertitude première plutôt qu'accessoire. Nous montrons ici que les
+pertes usuelles (erreur quadratique, entropie croisée) ne sont pas des choix
+arbitraires mais des \emph{vraisemblances négatives}, que la régression peut
+prédire sa propre incertitude aléatorique, et que l'erreur de tout modèle se
+décompose universellement en biais, variance et bruit irréductible \textemdash{}
+le premier visage de la distinction aléatorique/épistémique.}
+
+\section{Intuition et motivation}
+\label{sec:classification_regression:intuition}
+
+Un modèle déterministe $\hy=f(\vx)$ répond « la classe est V » sans dire à quel
+point il y croit. Un modèle \emph{probabiliste} répond « V avec probabilité
+$0{,}7$, S avec $0{,}3$ » : il porte son incertitude dans sa sortie. Tout le
+reste de l'ouvrage \textemdash{} calibration, OOD, conformel \textemdash{}
+suppose ce cadre probabiliste. Reste à le fonder : pourquoi entraîner avec
+l'erreur quadratique en régression et l'entropie croisée en classification ? La
+réponse, unique, est le maximum de vraisemblance du \autoref{chap:inference}.
+
+\idee{Choisir une perte, c'est choisir un \emph{modèle de bruit} sur $y$. Bruit
+gaussien $\Rightarrow$ erreur quadratique. Bruit de Bernoulli/catégoriel
+$\Rightarrow$ entropie croisée. La perte n'est jamais arbitraire : elle encode
+une hypothèse probabiliste explicite.}
+
+\section{Un exemple concret}
+\label{sec:classification_regression:exemple}
+
+On veut prédire l'amplitude d'une onde~R à partir de caractéristiques du
+patient. Aux faibles fréquences cardiaques, l'amplitude est très reproductible
+(faible bruit) ; aux fréquences élevées, elle fluctue beaucoup (fort bruit). Un
+bon modèle doit donc prédire \emph{deux} choses : la valeur moyenne attendue
+\emph{et} l'ampleur du bruit, qui dépend de l'entrée. C'est la régression
+\emph{hétéroscédastique}, qui apprend l'incertitude aléatorique
+(\autoref{sec:classification_regression:hetero}).
+
+\section{Le cadre prédictif et le risque}
+\label{sec:classification_regression:risque}
+
+\begin{definition}[Modèle prédictif, perte, risque]
+\label{def:classification_regression:risque}
+Un \emph{modèle prédictif} est une loi conditionnelle $p(y\given\vx;\vtheta)$.
+Étant donné une \emph{fonction de perte} $\loss(y,\hy)\ge0$, le \emph{risque}
+(erreur attendue) est
+\begin{equation}
+  R(\vtheta)=\E_{(\vx,y)\sim p_{\text{data}}}\bigl[\loss\bigl(y,f_{\vtheta}(\vx)\bigr)\bigr],
+  \label{eq:classification_regression:risque}
+\end{equation}
+estimé par le \emph{risque empirique}
+$\hat R(\vtheta)=\frac1n\sum_{i=1}^n\loss(y_i,f_{\vtheta}(\vx_i))$.
+\end{definition}
+
+\noindent
+Minimiser $\hat R$ est la \emph{minimisation du risque empirique} (ERM). Le lien
+avec la \autoref{sec:classification_regression:nll} montre que, pour les bonnes
+pertes, ERM \emph{est} le maximum de vraisemblance.
+
+\section{La perte comme vraisemblance négative}
+\label{sec:classification_regression:nll}
+
+\begin{proposition}[Perte $=$ log-vraisemblance négative]
+\label{prop:classification_regression:nll}
+Si l'on pose $\loss(y,f_{\vtheta}(\vx))=-\log p(y\given\vx;\vtheta)$, alors
+minimiser le risque empirique équivaut au maximum de vraisemblance :
+\begin{equation}
+  \argmin_{\vtheta}\ \hat R(\vtheta)
+  =\argmin_{\vtheta}\ -\sum_{i=1}^n\log p(y_i\given\vx_i;\vtheta)
+  =\argmax_{\vtheta}\ \ell(\vtheta).
+  \label{eq:classification_regression:nll}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Immédiat : $\hat R(\vtheta)=-\frac1n\sum_i\log p(y_i\given\vx_i;\vtheta)=
+-\frac1n\ell(\vtheta)$, et le facteur $-1/n$ inverse l'argmin en argmax.
+\end{proof}
+
+\noindent
+On dérive maintenant les deux pertes canoniques comme cas particuliers.
+
+\subsection{Régression : bruit gaussien $\Rightarrow$ erreur quadratique}
+\label{sec:classification_regression:gauss}
+
+\begin{proposition}[Erreur quadratique]
+\label{prop:classification_regression:mse}
+Si $p(y\given\vx;\vtheta)=\Normal\bigl(y;\ \mu_{\vtheta}(\vx),\ \sigma^2\bigr)$ avec
+$\sigma^2$ constant, alors la vraisemblance négative vaut, à constante près,
+$\frac{1}{2\sigma^2}(y-\mu_{\vtheta}(\vx))^2$. Le maximum de vraisemblance est donc
+la \emph{minimisation des moindres carrés}.
+\end{proposition}
+
+\begin{proof}
+$-\log p(y\given\vx)=\frac{(y-\mu_{\vtheta}(\vx))^2}{2\sigma^2}+\frac12\log(2\pi
+\sigma^2)$. Le second terme ne dépend pas de $\vtheta$ ; minimiser sur $\vtheta$
+revient à minimiser $\sum_i(y_i-\mu_{\vtheta}(\vx_i))^2$.
+\end{proof}
+
+\subsection{Régression hétéroscédastique : apprendre l'incertitude aléatorique}
+\label{sec:classification_regression:hetero}
+
+Si l'on laisse la variance dépendre de l'entrée, le modèle prédit
+$p(y\given\vx)=\Normal(\mu_{\vtheta}(\vx),\sigma_{\vtheta}^2(\vx))$ et apprend
+\emph{conjointement} la moyenne et le bruit :
+\begin{equation}
+  \loss_{\text{hétéro}}(\vtheta)=\sum_{i=1}^n\left[
+  \frac{(y_i-\mu_{\vtheta}(\vx_i))^2}{2\sigma_{\vtheta}^2(\vx_i)}
+  +\frac12\log\sigma_{\vtheta}^2(\vx_i)\right].
+  \label{eq:classification_regression:hetero}
+\end{equation}
+
+\idee{Le terme $\sigma_{\vtheta}^2(\vx)$ \emph{est} l'incertitude \emph{aléatorique}
+prédite : là où les données sont bruitées, le modèle augmente $\sigma^2$, ce qui
+\emph{atténue} l'erreur (terme $1/2\sigma^2$) au prix d'une pénalité
+$\frac12\log\sigma^2$. Cet équilibre apprend automatiquement « où le monde est
+imprévisible ». C'est la forme la plus simple d'UQ apprise, reprise au
+\autoref{chap:aleatoric_epistemic}.}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.82\linewidth,height=5cm,axis lines=left,
+  domain=0:5,samples=80,xlabel={$x$},ylabel={$y$},
+  ticklabel style={font=\scriptsize},legend style={font=\scriptsize,
+  at={(0.02,0.98)},anchor=north west}]
+\addplot[name path=hi,draw=none,domain=0:5]{sin(deg(x))+0.15*(1+x)};
+\addplot[name path=lo,draw=none,domain=0:5]{sin(deg(x))-0.15*(1+x)};
+\addplot[blue!12]fill between[of=hi and lo];
+\addlegendentry{bande $\mu\pm\sigma_\theta(x)$ (aléatorique)}
+\addplot[blue!60!black,thick,domain=0:5]{sin(deg(x))};
+\addlegendentry{moyenne $\mu_\theta(x)$}
+\end{axis}
+\end{tikzpicture}
+\caption{Régression hétéroscédastique : le modèle prédit une moyenne
+$\mu_\theta(x)$ \emph{et} une variance $\sigma_\theta^2(x)$ qui croît avec $x$.
+La bande $\mu\pm\sigma$ est l'incertitude aléatorique apprise.}
+\label{fig:classification_regression:hetero}
+\end{figure}
+
+\subsection{Classification : Bernoulli et catégorielle $\Rightarrow$ entropie croisée}
+\label{sec:classification_regression:clf}
+
+\begin{proposition}[Entropie croisée binaire et multiclasse]
+\label{prop:classification_regression:ce}
+Pour la classification binaire avec $p(y=1\given\vx)=\hp(\vx)$, la vraisemblance
+négative est l'\emph{entropie croisée binaire}
+$-y\log\hp-(1-y)\log(1-\hp)$. Pour $K$ classes avec $\hp=\softmax(\vz)$, c'est
+l'\emph{entropie croisée} $-\sum_k y_k\log\hp_k=-\log\hp_{y}$, où $y$ est la
+classe vraie.
+\end{proposition}
+
+\begin{proof}
+Pour Bernoulli, $p(y\given\vx)=\hp^{y}(1-\hp)^{1-y}$, dont l'opposé du logarithme
+est l'entropie croisée binaire. Pour catégorielle, $p(y\given\vx)=\prod_k
+\hp_k^{y_k}$ avec $y$ en codage one-hot, d'où $-\log p=-\sum_k y_k\log\hp_k$. On
+retrouve exactement la décomposition entropie $+$ KL de la
+\autoref{prop:entropie_information:croisee}.
+\end{proof}
+
+\noindent
+Le détail du softmax, de ses logits et de la température fait l'objet du
+\autoref{chap:softmax_crossentropy}.
+
+\section{Modèles linéaires généralisés (vue unifiée)}
+\label{sec:classification_regression:glm}
+
+\begin{remarque}
+Régression linéaire, régression logistique et régression de Poisson ne sont que
+trois instances d'un même schéma : un \emph{prédicteur linéaire}
+$\eta=\vw^\top\vx+b$ relié à la moyenne de la sortie par une \emph{fonction de
+lien} $g$ ($\mu=g^{-1}(\eta)$), la sortie suivant une loi de la famille
+exponentielle (gaussienne, Bernoulli, Poisson). La perte associée est, dans tous
+les cas, la vraisemblance négative correspondante. Cette unité conceptuelle
+éclaire pourquoi les mêmes outils d'optimisation s'appliquent partout.
+\end{remarque}
+
+\section{Décomposition biais--variance}
+\label{sec:classification_regression:bv}
+
+Voici le résultat structurant de l'apprentissage : l'erreur attendue de
+\emph{tout} estimateur se décompose en trois parts irréductiblement distinctes.
+
+\begin{theoreme}[Décomposition biais--variance]
+\label{thm:classification_regression:bv}
+Soit $y=f(\vx)+\varepsilon$ avec $\E[\varepsilon]=0$, $\Var(\varepsilon)=\sigma^2$,
+et $\hat f_\data$ un estimateur appris sur un jeu aléatoire $\data$. Pour un
+$\vx$ fixé,
+\begin{equation}
+  \E_{\data,\varepsilon}\bigl[(y-\hat f_\data(\vx))^2\bigr]
+  =\underbrace{\bigl(f(\vx)-\E_\data[\hat f_\data(\vx)]\bigr)^2}_{\text{biais}^2}
+  +\underbrace{\Var_\data\bigl(\hat f_\data(\vx)\bigr)}_{\text{variance}}
+  +\underbrace{\sigma^2}_{\text{bruit irréductible}}.
+  \label{eq:classification_regression:bv}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Notons $\bar f=\E_\data[\hat f_\data(\vx)]$. Comme $\varepsilon$ est indépendant
+de $\data$ et centré,
+\[
+  \E[(y-\hat f)^2]=\E[(f+\varepsilon-\hat f)^2]
+  =\E[(f-\hat f)^2]+\Var(\varepsilon),
+\]
+le terme croisé $2\E[\varepsilon(f-\hat f)]=0$ s'annulant par indépendance et
+centrage. Ensuite, en ajoutant et retranchant $\bar f$ :
+\[
+  \E[(f-\hat f)^2]=\E[((f-\bar f)-(\hat f-\bar f))^2]
+  =(f-\bar f)^2+\E[(\hat f-\bar f)^2],
+\]
+le terme croisé $-2(f-\bar f)\E[\hat f-\bar f]=0$ car $\E[\hat f-\bar f]=0$. On
+obtient $(f-\bar f)^2$ (biais$^2$) plus $\Var(\hat f)$, plus $\sigma^2$.
+\end{proof}
+
+\idee{Cette décomposition est le germe de toute l'UQ. Le \emph{bruit} $\sigma^2$
+est l'incertitude \emph{aléatorique} : irréductible, même avec des données
+infinies. La \emph{variance} de $\hat f_\data$ \textemdash{} sa sensibilité au
+jeu d'entraînement \textemdash{} est l'incertitude \emph{épistémique} :
+réductible en augmentant les données. Le \emph{biais} mesure l'inadéquation du
+modèle. Réduire l'un augmente souvent l'autre : c'est le compromis
+biais--variance.}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.74\linewidth,height=4.8cm,axis lines=left,
+  domain=0.3:5,samples=80,xlabel={complexité du modèle},
+  ylabel={erreur attendue},ticklabel style={font=\scriptsize},
+  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east},
+  xtick=\empty]
+\addplot[blue!60!black,thick]{4/x};            % biais^2 decroit
+\addlegendentry{biais$^2$}
+\addplot[red!60!black,thick,dashed]{0.25*x};   % variance croit
+\addlegendentry{variance}
+\addplot[black,very thick]{4/x+0.25*x+0.5};    % total = U
+\addlegendentry{erreur totale}
+\addplot[gray,dotted]{0.5};
+\addlegendentry{bruit $\sigma^2$}
+\end{axis}
+\end{tikzpicture}
+\caption{Compromis biais--variance. À mesure que la complexité augmente, le
+biais décroît mais la variance croît ; l'erreur totale est minimale à un
+optimum intermédiaire. Le bruit $\sigma^2$ (aléatorique) est un plancher
+incompressible.}
+\label{fig:classification_regression:bv}
+\end{figure}
+
+\section{Classifieur de Bayes et risque de Bayes}
+\label{sec:classification_regression:bayesopt}
+
+\begin{theoreme}[Optimalité du classifieur de Bayes]
+\label{thm:classification_regression:bayesopt}
+Pour la perte $0$--$1$, le classifieur de risque minimal est le
+\emph{classifieur de Bayes} $h^\star(\vx)=\argmax_k\ \prob(y=k\given\vx)$, et son
+risque (le \emph{risque de Bayes}) est $R^\star=\E_{\vx}[1-\max_k\prob(y=k\given
+\vx)]$.
+\end{theoreme}
+
+\begin{proof}
+À $\vx$ fixé, le risque conditionnel d'une décision $h(\vx)=c$ est
+$\prob(y\neq c\given\vx)=1-\prob(y=c\given\vx)$, minimisé en choisissant
+$c=\argmax_k\prob(y=k\given\vx)$. En intégrant sur $\vx$, on obtient $R^\star$.
+\end{proof}
+
+\noindent
+Le risque de Bayes est l'erreur \emph{aléatorique} d'un problème de
+classification : aucun modèle, si parfait soit-il, ne peut descendre en dessous.
+La probabilité $\max_k\prob(y=k\given\vx)$ apparaîtra comme score de confiance en
+détection OOD (MSP, \autoref{part:ood}) et en calibration
+(\autoref{part:calibration}).
+
+\section{Algorithme : régression hétéroscédastique}
+\label{sec:classification_regression:algo}
+
+\begin{algorithm}[H]
+\caption{Entraînement d'une régression hétéroscédastique}
+\label{algo:classification_regression:hetero}
+\KwIn{données $\{(\vx_i,y_i)\}$ ; réseau à deux têtes $\mu_{\vtheta},\
+s_{\vtheta}=\log\sigma_{\vtheta}^2$ ; pas $\eta$}
+\KwOut{paramètres $\vtheta$}
+\While{non convergé}{
+  pour un lot, calculer $\mu_i=\mu_{\vtheta}(\vx_i)$ et $s_i=s_{\vtheta}(\vx_i)$\;
+  $\loss\leftarrow \frac1{|B|}\sum_{i\in B}\Bigl[\tfrac12 e^{-s_i}(y_i-\mu_i)^2
+   +\tfrac12 s_i\Bigr]$ \tcp*{NLL gaussienne, $s=\log\sigma^2$}
+  $\vtheta\leftarrow \vtheta-\eta\,\nabla_{\vtheta}\loss$\;
+}
+\Return $\vtheta$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} On paramètre $s=\log\sigma^2$ plutôt que $\sigma^2$
+pour garantir la positivité et la stabilité (ligne~2). La perte (ligne~3) est
+\eqref{eq:classification_regression:hetero} réécrite avec $e^{-s}$ : le premier
+terme pondère l'erreur par la \emph{précision} $1/\sigma^2$, le second
+($\frac12 s$) empêche le modèle de déclarer une variance infinie partout. Le
+gradient ajuste simultanément la prédiction et son incertitude.
+
+\section{Implémentation en Python}
+\label{sec:classification_regression:code}
+
+On illustre que la régression hétéroscédastique récupère le niveau de bruit
+local, là où les moindres carrés l'ignorent.
+
+\begin{lstlisting}[caption={Régression hétéroscédastique : la variance prédite
+suit le bruit local.},label={lst:classification_regression:hetero}]
+import numpy as np
+
+rng = np.random.default_rng(0)
+n = 2000
+x = rng.uniform(0, 5, n)
+sigma_true = 0.1 + 0.3 * x                 # bruit croissant (aleatorique)
+y = np.sin(x) + rng.normal(0, sigma_true)  # cible bruitee
+
+# modele lineaire par morceaux ajuste par maximum de vraisemblance gaussien :
+# on estime mu(x) et sigma^2(x) par binning (illustration sans reseau)
+bins = np.linspace(0, 5, 11)
+idx = np.digitize(x, bins)
+for b in range(1, 11):
+    m = idx == b
+    if m.sum() > 5:
+        mu_hat = y[m].mean()
+        sig_hat = y[m].std()
+        xc = 0.5 * (bins[b-1] + bins[b])
+        print(f"x~{xc:.2f}: sigma_predit={sig_hat:.3f}  sigma_vrai={0.1+0.3*xc:.3f}")
+# Sortie typique :
+# x~0.25: sigma_predit=0.182  sigma_vrai=0.175
+# x~2.75: sigma_predit=0.930  sigma_vrai=0.925
+# x~4.75: sigma_predit=1.512  sigma_vrai=1.525
+\end{lstlisting}
+
+\noindent
+La variance estimée localement suit fidèlement le bruit vrai $0{,}1+0{,}3x$ :
+le modèle a \emph{appris où le monde est imprévisible}. Un modèle homoscédastique
+(un seul $\sigma$) moyennerait ces niveaux et serait trop confiant aux grands
+$x$, trop prudent aux petits.
+
+\section{Analyse, limites et variantes}
+\label{sec:classification_regression:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Aléatorique sans épistémique.} La régression hétéroscédastique
+  capture le bruit (aléatorique) mais \emph{pas} l'incertitude de modèle
+  (épistémique) : sur une entrée OOD, elle peut prédire une petite variance avec
+  aplomb. Combiner les deux exige le bayésien (\autoref{part:bayes}) ou
+  l'évidentiel (\autoref{part:edl}).
+  \item \textbf{Généralisation.} Le risque empirique sous-estime le risque réel ;
+  l'écart (\emph{generalization gap}) se borne par la théorie de l'apprentissage
+  (complexité, marges) et les inégalités de concentration de l'\autoref{app:maths}.
+  \item \textbf{Au-delà de la gaussienne.} Pour des cibles asymétriques ou à
+  queues lourdes, on remplace la vraisemblance gaussienne par une loi adaptée
+  (Student, quantile/\emph{pinball loss}), ce qui mène naturellement à la
+  régression conforme (\autoref{chap:conformal_regression}).
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:classification_regression:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Pourquoi l'erreur quadratique et pas l'absolue ? »] L'erreur
+  quadratique correspond à un bruit \emph{gaussien} (estime la moyenne) ;
+  l'erreur absolue à un bruit de \emph{Laplace} (estime la médiane). Le choix
+  encode l'hypothèse de bruit.
+  \item[« La variance prédite est-elle l'incertitude totale ? »] Non, seulement
+  l'aléatorique. L'épistémique requiert de modéliser l'incertitude sur $\vtheta$
+  lui-même.
+  \item[« Peut-on descendre sous le risque de Bayes ? »] Non : c'est le plancher
+  aléatorique du problème. On ne peut que s'en approcher.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+L'apprentissage supervisé probabiliste modélise $p(y\given\vx;\vtheta)$ et
+minimise un risque. Les pertes usuelles sont des vraisemblances négatives :
+bruit gaussien donne l'erreur quadratique, Bernoulli/catégoriel donnent
+l'entropie croisée ; régression et classification s'unifient sous les modèles
+linéaires généralisés. La régression hétéroscédastique apprend la variance, donc
+l'incertitude aléatorique. La décomposition biais--variance révèle trois sources
+d'erreur \textemdash{} biais, variance (épistémique), bruit (aléatorique)
+\textemdash{} et le risque de Bayes en fixe le plancher incompressible.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Perte $=$ vraisemblance négative ; ERM $=$ MLE.
+  \item Gaussien $\to$ moindres carrés ; Bernoulli/catégoriel $\to$ entropie
+  croisée.
+  \item La variance hétéroscédastique $\sigma_\theta^2(\vx)$ est l'aléatorique
+  apprise.
+  \item Erreur $=$ biais$^2$ $+$ variance $+$ bruit ; risque de Bayes $=$
+  plancher.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Croire que la variance prédite (aléatorique) couvre l'OOD (épistémique).
+  \item Utiliser un $\sigma$ unique (homoscédastique) sur des données à bruit
+  variable.
+  \item Confondre risque empirique et risque réel (surapprentissage).
+  \item Oublier que la perte encode une hypothèse de bruit.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:classification_regression:1}
+Montrer que sous bruit de Laplace $p(y\given\vx)\propto e^{-|y-\mu|/b}$, le MLE
+de $\mu$ minimise l'erreur \emph{absolue} et estime la médiane conditionnelle.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:classification_regression:2}
+Pour la régression hétéroscédastique \eqref{eq:classification_regression:hetero}
+à $\mu$ fixé, montrer que le $\sigma^2$ optimal en un point est $\sigma^2=(y-\mu)^2$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:classification_regression:3}
+Un modèle a un biais nul mais une grande variance. Que se passe-t-il quand on
+augmente la taille du jeu d'entraînement, et pourquoi
+(\autoref{thm:classification_regression:bv}) ?
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:classification_regression:1}.}
+$-\log p(y\given\vx)=\frac{|y-\mu|}{b}+\text{cste}$. Minimiser
+$\sum_i|y_i-\mu|$ se fait en annulant la sous-dérivée : le nombre de points
+au-dessus de $\mu$ égale le nombre en dessous, soit $\mu=$ médiane empirique. Le
+bruit de Laplace mène donc à l'erreur absolue et à la médiane, plus robuste aux
+valeurs aberrantes que la moyenne. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:classification_regression:2}.}
+En un point, $\loss(\sigma^2)=\frac{(y-\mu)^2}{2\sigma^2}+\frac12\log\sigma^2$.
+Dérivons par rapport à $v=\sigma^2$ :
+$\loss'(v)=-\frac{(y-\mu)^2}{2v^2}+\frac1{2v}=0\Rightarrow v=(y-\mu)^2$. Le
+modèle « explique » donc l'erreur résiduelle par la variance prédite : c'est le
+mécanisme exact par lequel il apprend l'incertitude aléatorique. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:classification_regression:3}.}
+La variance $\Var_\data(\hat f_\data)$ mesure la sensibilité au jeu
+d'entraînement (incertitude épistémique). En augmentant $n$, l'estimateur se
+stabilise, donc cette variance décroît (typiquement en $1/n$), réduisant
+l'erreur totale jusqu'au plancher $\sigma^2$ (bruit aléatorique), lui
+incompressible. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Comment estimer fidèlement la variance hétéroscédastique sans
+  sous-estimation systématique (effondrement de $\sigma$) en deep learning ?
+  \item Peut-on séparer proprement, à partir des seules données, la part de
+  variance due au bruit (aléatorique) de celle due au modèle (épistémique) ?
+  \emph{Voir} \autoref{chap:aleatoric_epistemic}.
+  \item Quelles pertes propres (\emph{proper scoring rules}) garantissent à la
+  fois bonne prédiction et bonne calibration ? \emph{Voir} \autoref{part:calibration}.
+\end{itemize}
+
+\section*{Références}
+Le cadre prédictif, les GLM et la décomposition biais--variance sont traités par
+\citet{bishop2006pattern} et \citet{murphy2012machine} ; la régression
+hétéroscédastique pour l'UQ est popularisée par \citet{kendall2017uncertainties}.

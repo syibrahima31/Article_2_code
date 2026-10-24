@@ -1,0 +1,319 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{amssymb}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{entete}{RGB}{232,236,242}
+\definecolor{vert}{RGB}{0,120,60}
+\definecolor{orange}{RGB}{200,110,0}
+\definecolor{rouge}{RGB}{180,30,30}
+
+\newcommand{\ok}{\textcolor{vert}{\textbf{$\bullet$}}}
+\newcommand{\moyen}{\textcolor{orange}{\textbf{$\bullet$}}}
+\newcommand{\crit}{\textcolor{rouge}{\textbf{$\bullet$}}}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+
+\title{État des lieux et réorientation stratégique de la thèse}
+\author{Ibrahima Sy}
+\date{20 juillet 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Ce document dresse l'inventaire de l'avancement réel de la thèse au regard du plan de recherche
+défini dans \emph{Perspectives de recherche pour la thèse} (6 juin 2026), puis propose une réorientation
+de la trajectoire. Les cinq axes du plan initial sont \textbf{conservés} ; ce qui change est leur
+\textbf{ordre d'exécution}, calé sur les acquis publiés, et le \textbf{format des livrables}, calibré
+sur le temps réellement disponible. Avec \textbf{quatre articles acceptés}, l'exigence de publication est
+déjà satisfaite : l'enjeu du temps restant n'est plus le volume, mais la profondeur théorique.
+Le document se conclut sur un calendrier à 27 mois et une liste d'actions immédiates.
+\end{abstract}
+
+\section{Portefeuille éditorial et acquis}
+
+L'inventaire des productions scientifiques constitue le point de départ de toute réorientation : il
+détermine quels axes partent d'un acquis et lesquels partent de zéro.
+
+\begin{center}
+\begin{tabular}{L{5.6cm} L{2.5cm} L{2.6cm} L{3.2cm}}
+\toprule
+\rowcolor{entete}\textbf{Article} & \textbf{Axe servi} & \textbf{Statut} & \textbf{Nature de l'acquis}\\
+\midrule
+Survey UQ ECG (ICICT 2026) & Socle, chap.~2 & Accepté & \ok~Acquis ferme\\
+Hybrid Bayesian--Evidential (CARI 2026) & P1 (empirique) & Accepté & \ok~Acquis ferme\\
+Conformal EDL, Guaranteed Coverage & P3 & \textbf{Accepté} & \ok~Acquis ferme\\
+InceptionTime-EDL & Benchmark & \textbf{Accepté} & \ok~Acquis ferme\\
+1D-ResNet Hybrid & Benchmark & Rédigé, non soumis & \crit~Capital mort\\
+Convolution, Attention or Both? & Benchmark & Rédigé, non soumis & \crit~Capital mort\\
+Conformal, version journal & P3 & En cours & Chantier\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Deux constats pilotent l'ensemble de la réorientation :
+
+\begin{enumerate}
+\item \textbf{Deux articles terminés ne sont pas soumis.} C'est le gisement le plus rentable du projet :
+aucun coût de recherche supplémentaire, valeur immédiate. Un article non soumis a une valeur nulle,
+ni citation, ni ligne au curriculum vitae, ni chapitre défendable.
+\item \textbf{Quatre acceptations sont acquises.} L'exigence de publication d'une thèse est de fait
+satisfaite. Cette sécurité change la nature de l'arbitrage : le temps restant ne doit plus servir à
+produire du volume, mais à produire la \emph{profondeur} qui manque, c'est-à-dire la contribution
+théorique de l'axe P1. Aucun jalon du calendrier ne dépend plus d'une décision de relecteur.
+\end{enumerate}
+
+\section{Avancement par axe}
+
+\begin{center}
+\begin{tabular}{C{0.8cm} L{4.0cm} L{4.6cm} C{1.6cm} L{2.6cm}}
+\toprule
+\rowcolor{entete}\textbf{Axe} & \textbf{Intitulé} & \textbf{Acquis mobilisable} & \textbf{Avanc.} & \textbf{Verrou}\\
+\midrule
+P1 & Fondements Rényi, ELBO$_\alpha$ & Modèle hybride accepté, 8 backbones, multi-seed & 30~\% & Aucune $\alpha$-divergence codée\\
+P2 & Interactions MCV--MNT & Outillage de calibration (ECE, fiabilité) & 10~\% & Aucune cohorte comorbidités\\
+P3 & Robustesse OOD, longitudinal & Conformal \textbf{accepté}, OOD AUROC/AUPR, rejet & 55~\% & Aucune couche récurrente\\
+P4 & Interprétabilité, validation & --- & 5~\% & Pas de panel d'experts\\
+P5 & Multimodal, télémédecine & Backbone Transformer, tête EDL & 15~\% & Pas de données textuelles\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent \textbf{Ordre d'exécution retenu : P3 $\rightarrow$ P1 $\rightarrow$ P2 $\rightarrow$ P4+P5.}
+Aucun axe à 5~\% n'est attaqué tant qu'un axe à 55~\% n'est pas clos.
+
+\section{Écarts critiques}
+
+\begin{center}
+\begin{tabular}{C{1.0cm} L{6.0cm} C{1.8cm} L{5.0cm}}
+\toprule
+\rowcolor{entete}\textbf{Rang} & \textbf{Écart} & \textbf{Gravité} & \textbf{Conséquence si non traité}\\
+\midrule
+1 & Mono-dataset MIT-BIH (16 configurations sur 16) & \crit~Critique & Quatre axes restent bloqués à l'étape « données »\\
+2 & Aucune contribution théorique produite & \crit~Critique & Thèse perçue comme étude comparative ; cible JMLR/TPAMI inatteignable\\
+3 & Versant clinique inexistant (P2, P4) & \moyen~Élevée & La promesse d'aide à la décision clinique n'est pas tenue\\
+4 & Aucune interprétabilité (SHAP, Grad-CAM) & \moyen~Élevée & L'axe P4 est entièrement à construire\\
+5 & Redondance des articles backbone & \moyen~Modérée & Soupçon de saucissonnage en soutenance\\
+6 & Verrous du survey non repris comme questions de recherche & \moyen~Modérée & Perte de cohérence narrative du manuscrit\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Principe de la réorientation}
+
+Le plan initial ordonne les axes selon une logique intellectuelle : théorie, puis clinique, puis
+robustesse, puis explicabilité, puis multimodalité. La trajectoire réelle a suivi l'ordre inverse :
+la construction et la validation empirique ont précédé la formalisation.
+
+\begin{quote}
+\emph{La réorientation ne modifie pas les cinq axes. Elle modifie leur ordre d'exécution et le format
+de leurs livrables, afin que chaque axe parte d'un acquis plutôt que de zéro.}
+\end{quote}
+
+\noindent Deux leviers rendent les cinq axes tenables :
+
+\begin{itemize}
+\item[---] \textbf{Réordonnancer par taux d'acquis.} On termine d'abord ce qui est à 45~\%, non ce qui
+est à 0~\%. Chaque axe clôturé finance le suivant en crédibilité.
+\item[---] \textbf{Calibrer le format plutôt que l'ambition.} Les cinq axes ne doivent pas tous viser
+une revue majeure. Deux axes en format conférence assurent la même couverture du plan pour un tiers
+de l'effort.
+\end{itemize}
+
+\section{Les trois économies structurelles}
+
+\begin{center}
+\begin{tabular}{C{0.9cm} L{4.2cm} L{6.0cm} L{3.0cm}}
+\toprule
+\rowcolor{entete}\textbf{Réf.} & \textbf{Économie} & \textbf{Détail} & \textbf{Gain}\\
+\midrule
+É1 & PTB-XL sert quatre axes & Une seule intégration au pipeline alimente P1 (validation), P2 (sous-groupes), P3 (OOD) et P5 (branche ECG) & Environ 3 mois\\
+É2 & Le tableau de bord de P4 est celui de P5 & Le plan décrit deux tableaux de bord distincts ; il s'agit en réalité du même artefact, développé une fois et valorisé deux fois & Environ 4 mois\\
+É3 & MIMIC-IV débloque P2 et P5 & \texttt{MIMIC-IV-ECG} chaîné au module hospitalier fournit les codes CIM-10 (diabète, cancer du poumon) et les analyses biologiques (HbA1c, troponine) pour P2, et les comptes rendus textuels pour P5 & Deux axes débloqués sans partenariat\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent \textbf{L'économie É3 est le point critique de la réorientation.} Elle remplace les cohortes
+contractualisées, aujourd'hui inaccessibles, par des données publiques sous accréditation. L'axe P2
+passe ainsi du statut d'« impossible » à celui de « faisable ». L'accès ne requiert aucune convention
+hospitalière : une formation CITI et une accréditation PhysioNet suffisent.
+
+\subsection*{Correction relative aux articles backbone}
+
+La fusion des trois articles backbone en un seul n'est plus possible : InceptionTime-EDL est déjà
+accepté. La décision révisée est la suivante.
+
+\begin{center}
+\begin{tabular}{L{6.5cm} L{7.5cm}}
+\toprule
+\rowcolor{entete}\textbf{Article} & \textbf{Décision}\\
+\midrule
+InceptionTime-EDL & Accepté, acquis définitif\\
+1D-ResNet Hybrid & Fusionner\\
+Convolution, Attention or Both? & Fusionner et étendre à PTB-XL\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Il en résulte deux articles backbone au lieu de trois. La défense en soutenance devient
+explicite : InceptionTime constitue l'étude de cas d'un backbone multi-échelle, tandis que le benchmark
+constitue la comparaison systématique. Deux objets distincts, sans reproche de saucissonnage.
+
+\section{Format des livrables recalibré}
+
+Le plan initial vise \emph{The Lancet Digital Health} et \emph{JAMIA} pour les axes P4 et P5. Cette
+ambition n'est pas tenable dans le temps restant, et n'est pas nécessaire à la couverture des axes.
+
+\begin{center}
+\begin{tabular}{C{0.8cm} L{4.6cm} L{4.6cm} L{4.0cm}}
+\toprule
+\rowcolor{entete}\textbf{Axe} & \textbf{Cible initiale} & \textbf{Cible retenue} & \textbf{Justification}\\
+\midrule
+P1 & JMLR, TPAMI & JMLR, ou IEEE TNNLS en repli & Seul axe méritant l'ambition maximale\\
+P2 & Lancet DH, npj, JBHI & IEEE JBHI & Étude rétrospective : JBHI est la cible juste\\
+P3 & MedIA, TBME & IEEE TBME, ou MICCAI & Déjà mûr, diffusion rapide possible\\
+P4 & Lancet DH, npj, JMIR & Conférence (CARI, AMIA) & Sans panel formel, le format court est honnête\\
+P5 & JAMIA, JBHI & Conférence (AMIA, MICCAI) & Le format conférence valorise mieux un démonstrateur\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Effet net : les cinq axes restent couverts, pour un effort total réduit d'environ 30~\%.
+
+\section{Calendrier}
+
+\begin{center}
+\small
+\begin{tabular}{C{1.1cm} L{2.6cm} C{1.2cm} L{5.4cm} L{3.4cm}}
+\toprule
+\rowcolor{entete}\textbf{Phase} & \textbf{Période} & \textbf{Axe} & \textbf{Chantiers} & \textbf{Jalon}\\
+\midrule
+0 & Semaine 1 & --- & Accréditation PhysioNet ; soumission des deux articles en attente ; révocation du jeton GitHub & Dossier déposé, quatre articles en circulation\\
+1 & Août--déc. 2026 & P3 & Intégration de PTB-XL ; FPR à 95~\% TPR et protocole OOD ; fusion ResNet et étude backbone ; extension longitudinale & Benchmark soumis, P3 complété\\
+2 & Janv.--sept. 2027 & P1 & Dérivation de l'ELBO$_\alpha$ ; implémentation de l'$\alpha$-divergence ; validation synthétique ; ablation sur $\alpha$ & \textbf{P1 soumis (jalon décisif)}\\
+3 & Juin 2027--févr. 2028 & P2 & MIMIC-IV : extraction CIM-10 et analyses biologiques ; sous-groupes de comorbidités ; score de risque calibré & P2 soumis\\
+4 & Févr.--août 2028 & P4, P5 & Attribution bayésienne ; tableau de bord mutualisé ; branche textuelle et fusion ; étude utilisateur allégée & P4 et P5 soumis\\
+5 & Juin--oct. 2028 & --- & Rédaction du manuscrit ; révisions ; préparation de la soutenance & \textbf{Soutenance}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Les phases 2 et 3 se chevauchent volontairement sur quatre mois : les traitements MIMIC-IV
+s'exécutent pendant la rédaction théorique.
+
+\section{Arbitrage à assumer}
+
+\begin{center}
+\begin{tabular}{L{4.6cm} L{4.4cm} L{4.4cm}}
+\toprule
+\rowcolor{entete}\textbf{Critère} & \textbf{Trois piliers (21 mois)} & \textbf{Cinq axes (27 mois)}\\
+\midrule
+Fidélité au plan initial & Partielle & Totale\\
+Échéance de soutenance & Avril 2028 & Octobre 2028 (+6 mois)\\
+Publications visées & 3, plus 4 acquises & 5, plus 4 acquises\\
+Profondeur par axe & Élevée & Moyenne (P4 et P5 en format court)\\
+Niveau de risque & Faible & Moyen\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Le maintien des cinq axes coûte six mois. Cet arbitrage est légitime, mais il doit être posé
+explicitement auprès de la direction de thèse plutôt que subi. Une sécurité est intégrée : les axes P4
+et P5 se situant en fin de parcours et en format conférence, ils peuvent être abandonnés sans
+déstabiliser le manuscrit si le financement s'interrompt.
+
+\section{Conséquence des quatre acceptations}
+
+Avec quatre articles acceptés, l'exigence de publication est satisfaite avant même l'entrée dans la
+phase théorique. Cette situation, rare à ce stade d'une thèse, doit être exploitée comme un levier
+plutôt que constatée comme un résultat.
+
+\begin{center}
+\begin{tabular}{L{4.4cm} L{4.6cm} L{4.6cm}}
+\toprule
+\rowcolor{entete}\textbf{Dimension} & \textbf{Situation} & \textbf{Conséquence stratégique}\\
+\midrule
+Volume de publication & Quatre acceptations acquises & L'objectif quantitatif est atteint ; produire davantage n'ajoute plus de valeur marginale\\
+Nature des contributions & Toutes empiriques ou bibliographiques & Le manque est qualitatif, non quantitatif : il porte sur la profondeur théorique\\
+Dépendance aux relecteurs & Nulle sur les acquis & Aucun jalon du calendrier n'est suspendu à une décision extérieure\\
+Marge de risque & Élevée & L'axe P1 peut viser une revue exigeante sans mettre la soutenance en péril\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent \textbf{Conclusion : le temps restant doit servir la profondeur, non le volume.} Les quatre
+acceptations couvrent l'exigence formelle ; ce qui manque au dossier est une contribution théorique
+identifiable, et c'est exactement l'objet de l'axe P1. Un cinquième article empirique n'améliorerait
+pas la soutenance, là où l'ELBO$_\alpha$ la transformerait.
+
+\section{Points de non-négociable}
+
+\begin{center}
+\begin{tabular}{C{0.8cm} L{6.4cm} L{6.6cm}}
+\toprule
+\rowcolor{entete}\textbf{N\textsuperscript{o}} & \textbf{Règle} & \textbf{Justification}\\
+\midrule
+1 & P1 doit être soumis avant fin septembre 2027 & Seule contribution théorique ; tout glissement ramène la thèse au rang d'étude comparative\\
+2 & L'accréditation PhysioNet part cette semaine & Seul délai administratif du plan ; P2 et P5 en dépendent\\
+3 & ResNet et l'étude backbone fusionnent & Évite le reproche de saucissonnage\\
+4 & Le tableau de bord se développe une seule fois & Le développer deux fois coûte un axe entier\\
+5 & Point de décision théorique au mois 4 de la phase 2 & Si l'ELBO$_\alpha$ bloque, replier P1 sur une contribution empirique sans perdre la phase\\
+6 & Aucun article terminé ne dort plus de deux semaines & Un article non soumis a une valeur nulle\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Actions immédiates}
+
+\begin{center}
+\begin{tabular}{C{0.8cm} L{6.6cm} L{2.4cm} L{4.0cm}}
+\toprule
+\rowcolor{entete}\textbf{N\textsuperscript{o}} & \textbf{Action} & \textbf{Coût} & \textbf{Effet}\\
+\midrule
+1 & Choisir une cible et soumettre \emph{1D-ResNet Hybrid}, ou décider explicitement de le fusionner & 2 jours & Convertit du capital mort en acquis\\
+2 & Procéder de même pour \emph{Convolution, Attention or Both?} & 2 jours & Idem\\
+3 & Déposer l'accréditation PhysioNet (formation CITI) & 1 heure, plus délai & Débloque P2 et P5\\
+4 & Révoquer le jeton GitHub exposé dans \texttt{docs/INDEX.md} & 5 minutes & Sécurité\\
+5 & Poser l'arbitrage des six mois à la direction de thèse & 1 réunion & Valide la trajectoire à cinq axes\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent Les actions 1 et 2 sont les plus rentables du projet : deux articles achevés, aucune recherche
+supplémentaire, et un portefeuille qui passe de deux à quatre articles en circulation. Une seule
+précaution s'impose : si la fusion est retenue, ces deux articles ne doivent pas être soumis séparément
+au préalable. Les deux options se défendent ; l'indécision, non.
+
+\vfill
+\begin{center}
+\rule{0.4\textwidth}{0.4pt}
+\end{center}
+\noindent\emph{Ce document accompagne} Perspectives de recherche pour la thèse \emph{(6 juin 2026), dont
+il conserve les cinq axes tout en réordonnançant leur exécution.}
+
+\end{document}

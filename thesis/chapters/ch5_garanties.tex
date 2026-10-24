@@ -1,0 +1,474 @@
+% =====================================================================
+% CHAPITRE 5 — Garanties conformes et fiabilité sur les comorbidités MCV–MNT
+% État        : [EN COURS — CONTRIBUTION NOUVELLE 2 / "la garantie"]
+% Rédaction   : v1 le 25/09/2026
+%               §5.1 (Art. 5, accepté INTELSYST) et §5.3–5.5 (Art. 7) = RÉELS
+%               §5.6 (protocole d'artéfacts, R2) et §5.9 (tableau de bord, R3)
+%               = NON IMPLÉMENTÉS, annoncés comme tels.
+% Sources     : papers/04_intelsyst2026_conformal/ (Art. 5, accepté, Best Paper nommé)
+%               papers/07_group_conditional/ (Art. 7, prêt à soumettre)
+% Résultats   : outputs/article7/exp{A,B,C,D,E}*.csv — tables générées, non saisies
+% Code        : src/uq/group_conformal.py, src/models/conformal.py,
+%               scripts/build_patient_groups.py (SEUL fichier à changer le jour
+%               où les données de comorbidité CIM-10 arrivent)
+% Répond à    : Q2 et Q3 — Q3 porte l'objectif déclaré de la thèse
+% Comité      : O2 (sur-prudence) · O3 (multi-centrique) · R2 · R3
+% ⚠ PROXY     : les strates viennent des en-têtes MIT-BIH (âge, sexe, charge
+%               thérapeutique). NE JAMAIS laisser entendre que la comorbidité
+%               CIM-10 a été testée. Accréditation PhysioNet non déposée.
+% =====================================================================
+\chapter{Garanties conformes et fiabilité sur les comorbidités MCV--MNT}
+\chaptermark{Garanties conformes et comorbidités}
+\label{chap:garanties}
+
+Le chapitre précédent a retiré un appui. Si la décomposition épistémique/aléatoire
+n'est pas identifiable sur les modèles étudiés, alors l'interprétation des sorties
+d'incertitude ne peut plus fonder la conduite clinique, et il faut une fiabilité
+qui ne suppose rien de cette interprétation.
+
+La prédiction conforme offre exactement cela. Elle ne demande ni que le modèle
+soit correct, ni que ses scores soient calibrés, ni que ses incertitudes soient
+interprétables : sous la seule hypothèse d'échangeabilité, elle produit des
+ensembles de prédiction qui contiennent la vraie classe avec une probabilité
+choisie. C'est une garantie qui survit à l'échec du
+chapitre~\ref{chap:identifiabilite}, et c'est pourquoi elle occupe cette place
+dans le manuscrit.
+
+Ce chapitre montre aussi ce que cette garantie ne fait pas. Elle est
+\emph{marginale}, c'est-à-dire vraie en moyenne sur la population, et une moyenne
+peut protéger tout le monde sauf ceux qu'il fallait protéger. C'est la question
+Q3, celle sur laquelle la thèse est inscrite.
+
+\section{Prédiction conforme sur sortie évidentielle}
+\label{sec:conforme}
+
+\subsection{Le mécanisme}
+
+La prédiction conforme par partition~\cite{vovk2005algorithmic,angelopoulos2023gentle}
+procède en trois temps. On réserve un ensemble de calibration disjoint de
+l'entraînement ; on y calcule, pour chaque exemple, un score de non-conformité
+mesurant à quel point l'étiquette vraie est mal classée par le modèle ; puis on
+prend le quantile empirique de niveau $1-\alpha$ de ces scores comme seuil. Pour
+une entrée nouvelle, l'ensemble de prédiction rassemble toutes les classes dont le
+score reste sous ce seuil.
+
+Le résultat fondamental est que, si les exemples de calibration et de test sont
+échangeables, l'ensemble produit satisfait
+\begin{equation}
+\label{eq:couverture}
+\Prob\big(y_{n+1} \in \mathcal{C}(x_{n+1})\big) \;\geq\; 1 - \alpha,
+\end{equation}
+\emph{quel que soit} le modèle et \emph{quelle que soit} la distribution des
+données. Le score employé ici est celui des ensembles de prédiction adaptatifs
+(APS) et sa variante régularisée
+(RAPS)~\cite{romano2020classification,angelopoulos2021uncertainty}, qui cumulent
+les probabilités triées par ordre décroissant et produisent des ensembles dont la
+taille s'adapte à la difficulté de l'entrée.
+
+Appliquée à une sortie évidentielle, la construction ne demande aucun
+réentraînement et n'ajoute aucun coût d'inférence : la tête de Dirichlet fournit
+$\hat{p} = \alpha/S$, et la calibration conforme s'y branche en aval. C'est une
+propriété importante au regard du verrou~V1 : contrairement aux méthodes du
+chapitre~\ref{chap:hybride}, la garantie est gratuite.
+
+\subsection{Un protocole de triage, et ce qu'il donne}
+
+L'Article~5~\cite{sy2026conformal} traduit ces ensembles en une règle de triage à
+trois branches : un ensemble singleton vaut classement automatique ; un ensemble à
+plusieurs classes vaut escalade vers un avis expert ; l'absence d'ensemble
+confiant vaut abstention.
+
+Sur MIT-BIH, pour une cible de $95$~\%, la couverture empirique atteint
+$98{,}5$~\% --- la garantie est satisfaite --- avec une taille moyenne d'ensemble
+de $1{,}14$ en distribution, un taux de report de $11{,}1$~\% en distribution et
+de $40{,}8$~\% hors distribution, pour une précision sélective de $98{,}9$~\%.
+Autrement dit, le système défère un battement sur neuf et se trompe une fois sur
+cent sur le reste.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{ch5_coverage_size.pdf}
+  \caption{Couverture et taille d'ensemble}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{ch5_examples_triage.pdf}
+  \caption{Exemples de triage}
+\end{subfigure}
+\caption[Prédiction conforme sur sortie évidentielle]{Prédiction conforme sur
+sortie évidentielle. La couverture visée est atteinte, et la taille d'ensemble
+reste proche de $1$ en distribution : la garantie ne se paie pas en ensembles
+inutilisables tant qu'on la lit en moyenne. Figures reprises de
+l'Article~5~\cite{sy2026conformal}.}
+\label{fig:conforme-ch5}
+\end{figure}
+
+\section{Pourquoi la couverture conditionnelle exacte est hors d'atteinte}
+\label{sec:barber}
+
+La garantie~\eqref{eq:couverture} est marginale. Ce que l'on voudrait est une
+garantie \emph{conditionnelle} : que la couverture tienne pour chaque patient,
+chaque classe, chaque sous-groupe --- et non seulement en moyenne sur eux.
+
+Ce souhait est démontré inatteignable. Barber, Candès, Ramdas et
+Tibshirani~\cite{barber2021limits} établissent qu'aucune procédure sans hypothèse
+distributionnelle ne peut fournir une couverture conditionnelle à $x$ non
+triviale : toute méthode qui y parviendrait produirait, sur des distributions
+continues, des ensembles de longueur infinie presque partout. Le résultat n'est
+pas un défaut de la prédiction conforme, c'est une borne d'impossibilité.
+
+La cible atteignable est donc intermédiaire : la validité \emph{par groupe},
+obtenue en calibrant un seuil séparé sur chaque strate d'une partition fixée à
+l'avance --- construction dite de Mondrian~\cite{vovk2012conditional}, dont la
+version équitable a été formulée par Romano \emph{et
+al.}~\cite{romano2020malice}. Le prix est double : il faut choisir la partition, et
+chaque strate doit contenir assez d'exemples de calibration, à savoir au moins
+$\lceil 1/\alpha \rceil - 1$.
+
+C'est cette articulation que l'Article~7~\cite{sy2026group} instruit, et c'est là
+que la jonction avec le chapitre~\ref{chap:identifiabilite} se fait : puisqu'on ne
+peut pas garantir ce que l'incertitude \emph{signifie}, on garantit ce que le
+modèle \emph{couvre}, et on va vérifier pour qui.
+
+\section{Couverture conditionnelle au groupe}
+\label{sec:groupe}
+
+\subsection{Protocole}
+
+L'étude porte sur les dix points de contrôle déjà entraînés de l'Article~5 ---
+cinq graines $\times$ deux têtes, évidentielle et softmax --- sans aucun
+réentraînement : tout est recalculé depuis un cache de probabilités sur
+$37\,809$~segments. Quatre taxonomies de groupe sont croisées avec quatre schémas
+de conditionnement (marginal, Mondrian par groupe, Mondrian par classe,
+groupe~$\times$~classe), sur $200$ partitions patients stratifiées, à
+$\alpha = 0{,}05$.
+
+Les strates patients sont construites depuis les en-têtes de la base : sexe, âge,
+et \emph{charge thérapeutique} --- le nombre de classes de médicaments
+mentionnées. Il faut être explicite sur ce point : la charge thérapeutique tient
+lieu de \emph{proxy documenté} de la comorbidité, en attendant les strates CIM-10
+de MIMIC-IV. Aucune comorbidité n'a été testée directement dans ce chapitre.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Taxonomies de groupe construites depuis les en-têtes MIT-BIH.}
+\label{tab:groupes-ch5}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Taxonomie} & \textbf{Strate} & \textbf{Patients} & \textbf{Battements} & \textbf{\%} \\
+\midrule
+Sexe & F & $12$ & $18\,950$ & $63{,}9$ \\
+ & M & $7$ & $10\,690$ & $36{,}1$ \\
+\addlinespace
+Âge & $< 60$ & $5$ & $10\,414$ & $35{,}1$ \\
+ & $\geq 60$ & $14$ & $19\,226$ & $64{,}9$ \\
+\addlinespace
+Charge thérapeutique & aucune & $2$ & $3\,362$ & $11{,}3$ \\
+ & monothérapie & $6$ & $8\,326$ & $28{,}1$ \\
+ & polythérapie & $11$ & $17\,952$ & $60{,}6$ \\
+\addlinespace
+Digitalique & non & $4$ & $7\,602$ & $25{,}6$ \\
+ & oui & $15$ & $22\,038$ & $74{,}4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ce que la garantie marginale dissimule}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}\footnotesize
+\caption{Couverture sur le découpage officiel, $\alpha = 0{,}05$, tête
+évidentielle. La couverture marginale est atteinte dans tous les schémas ; la
+colonne « pire classe » montre pour qui.}
+\label{tab:officiel-ch5}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Conditionnement} & \textbf{Couverture} & \textbf{Pire classe}
+ & \textbf{Pire patient} & \textbf{Taille} & \textbf{Report} \\
+\midrule
+Marginal & $0{,}985 \pm 0{,}004$ & $\mathbf{0{,}266 \pm 0{,}198}$ & $0{,}831 \pm 0{,}200$ & $1{,}14 \pm 0{,}05$ & $0{,}111 \pm 0{,}051$ \\
+Mondrian par groupe & $0{,}985 \pm 0{,}004$ & $0{,}275 \pm 0{,}195$ & $0{,}830 \pm 0{,}209$ & $1{,}14 \pm 0{,}04$ & $0{,}116 \pm 0{,}049$ \\
+Mondrian par classe & $0{,}949 \pm 0{,}004$ & $\mathbf{0{,}948 \pm 0{,}003}$ & $0{,}906 \pm 0{,}043$ & $2{,}10 \pm 0{,}19$ & $\mathbf{0{,}896 \pm 0{,}083}$ \\
+Groupe $\times$ classe & $0{,}950 \pm 0{,}003$ & $0{,}948 \pm 0{,}005$ & $0{,}873 \pm 0{,}066$ & $2{,}11 \pm 0{,}18$ & $0{,}894 \pm 0{,}089$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:officiel-ch5} porte le résultat central du chapitre. Sous
+conditionnement marginal, la couverture vaut $0{,}985$ pour une cible de
+$0{,}95$ : la garantie est non seulement satisfaite, elle est dépassée. Et sous ce
+même seuil, la couverture de la classe supraventriculaire vaut $\mathbf{0{,}266}$.
+
+Le détail par classe explique le mécanisme.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Couverture par classe AAMI, tête évidentielle. La couverture marginale
+est portée par la classe N, qui représente $95$~\% des battements.}
+\label{tab:perclasse-ch5}
+\begin{tabular}{@{}lrcc@{}}
+\toprule
+\textbf{Classe} & \textbf{Battements} & \textbf{Marginal} & \textbf{Mondrian par classe} \\
+\midrule
+N & $13\,678$ & $1{,}000 \pm 0{,}000$ & $0{,}948 \pm 0{,}004$ \\
+S & $230$ & $\mathbf{0{,}266 \pm 0{,}198}$ & $0{,}976 \pm 0{,}017$ \\
+V & $430$ & $0{,}919 \pm 0{,}091$ & $0{,}976 \pm 0{,}015$ \\
+F & $2$ & $0{,}200 \pm 0{,}274$ & $0{,}200 \pm 0{,}274$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La couverture marginale est intégralement portée par la classe N, couverte à
+$1{,}000$, qui représente environ $95$~\% des battements de test.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch5_anatomy.pdf}
+\caption[Anatomie d'une garantie marginale]{Anatomie d'une garantie marginale.
+À gauche, la couverture par classe AAMI sous le seuil marginal : N est couverte
+à $1{,}00$, V à $0{,}92$, et S à $0{,}27$. À droite, la couverture par patient de
+test : l'enregistrement $107$ tombe à $0{,}83$. La ligne pointillée est la cible
+$1-\alpha = 0{,}95$, la ligne pleine la couverture marginale réalisée
+($0{,}985$) --- correcte, et muette sur les deux barres qui s'effondrent. Figure
+reprise de l'Article~7~\cite{sy2026group}.}
+\label{fig:anatomie-ch5}
+\end{figure} La garantie est
+donc exacte, et elle ne dit rien de la classe où le risque clinique est le plus
+élevé --- la même classe S dont le chapitre~\ref{chap:hybride} a montré
+l'effondrement du rappel à $0{,}009$. Deux échecs indépendants, sur le même
+sous-groupe, invisibles à deux familles de métriques différentes.
+
+\subsection{Conditionner par groupe ne répare rien ; conditionner par classe répare}
+
+Le deuxième enseignement du tableau~\ref{tab:officiel-ch5} est négatif et
+important. Le conditionnement de Mondrian \emph{par groupe} --- celui que le plan
+de la thèse désignait comme le remède --- ne change essentiellement rien : la pire
+classe passe de $0{,}266$ à $0{,}275$. Sur les quatre taxonomies testées, l'effet
+est du même ordre.
+
+C'est le conditionnement \emph{par classe} qui répare : la pire classe passe à
+$0{,}948$, et la classe S à $0{,}976$. L'explication est que la défaillance
+observée n'est pas alignée sur les strates patients disponibles ici --- sexe, âge,
+charge thérapeutique --- mais sur la rareté de la classe. Il s'ensuit une réserve
+méthodologique qu'il faut inscrire : \emph{l'hypothèse centrale de la thèse, selon
+laquelle les sous-groupes comorbides sont précisément ceux où la fiabilité se
+dégrade, n'est pas confirmée par ces données}. Elle n'est pas non plus infirmée,
+car le proxy thérapeutique est grossier et les strates comptent deux à quinze
+patients. Elle reste à tester sur MIMIC-IV.
+
+\section{Le plancher d'utilité clinique}
+\label{sec:plancher}
+
+La réparation a un prix, et c'est ici qu'il faut le regarder en face. Le passage
+au conditionnement par classe fait passer le taux de report de $0{,}111$ à
+$\mathbf{0{,}896}$. Le modèle atteint sa couverture sur la classe S en s'abstenant
+sur près de neuf battements sur dix.
+
+Un tel système n'est pas utilisable. C'est exactement le risque de sur-prudence
+que le comité de suivi avait signalé, et la mesure lui donne sa première valeur
+chiffrée. D'où la règle de lecture adoptée dans ce manuscrit :
+
+\begin{quote}
+\textbf{Plancher d'utilité clinique.} Le taux de report est mesuré par
+sous-groupe et confronté à un seuil déclaré à l'avance. Un modèle qui atteint sa
+couverture en s'abstenant sur la majorité des patients d'un sous-groupe est
+déclaré \emph{en échec}, non en succès.
+\end{quote}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch5_price.pdf}
+\caption[Le prix de la réparation]{Le prix de la réparation. À gauche, la
+couverture de la pire classe selon le schéma de conditionnement ; à droite, le
+taux de report correspondant. Passer du marginal au conditionnement par classe
+fait monter les deux ensemble : la garantie n'est rétablie qu'en s'abstenant.
+Le conditionnement \emph{par groupe} (deuxième paire de barres) ne déplace ni
+l'un ni l'autre. Figure reprise de l'Article~7~\cite{sy2026group}.}
+\label{fig:prix-ch5}
+\end{figure}
+
+Le corollaire est qu'une garantie de couverture n'est pas, à elle seule, un
+critère de fiabilité : elle doit être rapportée conjointement au taux de report,
+par sous-groupe. Aucune des deux grandeurs prise isolément ne permet de conclure.
+Le chapitre~\ref{chap:synthese} reprend ce point comme l'un des acquis
+transportables de la thèse.
+
+\section{Ce que l'échangeabilité coûte réellement}
+\label{sec:echangeabilite}
+
+Un troisième résultat concerne l'hypothèse elle-même. La
+garantie~\eqref{eq:couverture} suppose l'échangeabilité entre calibration et test.
+En ECG, les battements d'un même patient sont fortement corrélés : si les patients
+de calibration et de test se recouvrent, l'hypothèse est violée d'une façon qui
+\emph{flatte} la garantie.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}\footnotesize
+\caption{Population d'évaluation fixée, calibrants partagés avec le test ou
+disjoints. La couverture marginale ne bouge pas ; la couverture de la classe~S
+s'effondre.}
+\label{tab:echange-ch5}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Conditionnement} & \textbf{Calibrants} & \textbf{Couverture}
+ & \textbf{Classe S} & \textbf{Classe V} & \textbf{Report} \\
+\midrule
+\multirow{2}{*}{Marginal}
+ & partagés & $0{,}971 \pm 0{,}008$ & $0{,}201 \pm 0{,}157$ & $0{,}924 \pm 0{,}054$ & $0{,}260 \pm 0{,}074$ \\
+ & disjoints & $0{,}966 \pm 0{,}011$ & $0{,}181 \pm 0{,}142$ & $0{,}905 \pm 0{,}070$ & $0{,}220 \pm 0{,}086$ \\
+\addlinespace
+\multirow{2}{*}{Mondrian par classe}
+ & partagés & $0{,}953 \pm 0{,}006$ & $\mathbf{0{,}962 \pm 0{,}024}$ & $0{,}952 \pm 0{,}011$ & $0{,}931 \pm 0{,}055$ \\
+ & disjoints & $0{,}950 \pm 0{,}013$ & $\mathbf{0{,}711 \pm 0{,}256}$ & $0{,}976 \pm 0{,}030$ & $0{,}867 \pm 0{,}173$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+À population d'évaluation fixée, la couverture de la classe~S passe de $0{,}962$ à
+$0{,}711$ selon que les patients de calibration sont ou non disjoints de ceux du
+test --- pendant que la couverture marginale ne bouge pratiquement pas
+($0{,}953 \to 0{,}950$). Le protocole de calibration au battement, usuel dans la
+littérature ECG, flatte donc la garantie conditionnelle sans que rien dans la
+métrique agrégée ne le signale.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch5_exchange.pdf}
+\caption[Ce que l'échangeabilité coûte]{Ce que l'échangeabilité coûte. À gauche,
+la distribution de la couverture marginale réalisée selon que le découpage est
+fait au battement ou au patient : les deux restent au-dessus de la cible, et
+l'écart-type double à peine. À droite, la même comparaison sur la couverture de
+la classe~S : le mode passe de $0{,}962$ à $0{,}711$ et la distribution
+s'effondre vers zéro. La métrique agrégée ne bouge pas, la garantie
+conditionnelle s'écroule. Figure reprise de
+l'Article~7~\cite{sy2026group}.}
+\label{fig:echange-ch5}
+\end{figure}
+
+C'est la troisième occurrence du même motif dans ce manuscrit, et la plus nette :
+la moyenne est correcte, elle est correcte pour une mauvaise raison, et la
+métrique agrégée ne peut pas le dire. On notera au passage la continuité avec la
+§\ref{sec:sujet-disjoint} du chapitre~\ref{chap:benchmark} : la même négligence,
+appliquée au découpage d'entraînement, coûtait $0{,}70$~point d'écart à une
+référence triviale ; appliquée à la calibration conforme, elle coûte $0{,}25$ de
+couverture sur une classe.
+
+\paragraph{Ajouter des battements ne répare pas.}
+On pourrait espérer que le problème vienne de la taille de l'ensemble de
+calibration. Une loi de budget mesurée sur $m$ patients de calibration, à test
+fixé, montre le contraire : la couverture de la classe S croît de $0{,}347$ à
+$m = 1$ jusqu'à $0{,}760$ à $m = 10$, puis plafonne. Le facteur limitant est le
+nombre de \emph{patients}, non le nombre de battements --- ce qui est cohérent
+avec la nature de la violation d'échangeabilité, et ce qui conditionne tout
+passage à MIMIC-IV.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch5_samplesize.pdf}
+\caption[Loi de budget : des patients, pas des battements]{Loi de budget. À
+gauche, la couverture de la classe~S en fonction du nombre $m$ de patients de
+calibration ; la courbe plafonne autour de $0{,}76$. La série de contrôle
+conserve le même budget de \emph{battements} en ne prenant que dix patients :
+elle se superpose, ce qui montre que le facteur limitant est le nombre de
+patients et non la quantité de données. Figure reprise de
+l'Article~7~\cite{sy2026group}.}
+\label{fig:budget-ch5}
+\end{figure}
+
+\section{Application aux comorbidités MCV--MNT}
+\label{sec:comorbidites}
+
+Cette section porte l'objectif déclaré de la thèse, et elle est la seule du
+chapitre dont les résultats n'existent pas encore.
+
+Le dispositif prévu chaîne \texttt{MIMIC-IV-ECG} au module hospitalier, pour
+construire des strates patients depuis les codes CIM-10 du diabète, de
+l'hypertension et de l'obésité, complétées par les analyses d'HbA1c et de
+troponine. Couverture, taille d'ensemble et taux de report sont alors rapportés
+par sous-groupe, et confrontés au plancher de la section~\ref{sec:plancher}.
+L'hypothèse testée est que les sous-groupes comorbides sont ceux où
+l'identifiabilité du chapitre~\ref{chap:identifiabilite} échoue, et que la
+couverture par groupe y rétablit une fiabilité garantie.
+
+La méthode est prête et la substitution est localisée : la définition des groupes
+est isolée dans un seul script, et c'est le seul fichier à modifier le jour où les
+données arrivent. Ce qui bloque est administratif --- \textbf{l'accréditation
+PhysioNet n'est pas déposée à la date de rédaction}. C'est le verrou~O3 du comité
+de suivi, et il n'est pas traité.
+
+Trois réserves encadreront le résultat lorsqu'il viendra. MIMIC-IV est une cohorte
+de soins intensifs américains : le biais de sélection est certain, et l'analyse
+sera présentée comme rétrospective, jamais comme validation clinique. Elle ne sera
+pas extrapolée à la population sénégalaise, dont le profil de comorbidités
+diffère. Et la section~\ref{sec:echangeabilite} impose de compter les patients, non
+les battements, dans le dimensionnement des strates.
+
+\section{Protocole d'erreurs de mesure et robustesse hors distribution}
+\label{sec:artefacts}
+
+La section~\ref{sec:chaine} du chapitre~\ref{chap:cadre} a isolé cinq sources
+d'erreur de la chaîne d'acquisition et annoncé qu'elles seraient injectées de
+façon contrôlée ici. Le protocole prévu reprend le bruit de ligne de base, les
+électrodes débranchées et les artéfacts de mouvement du \emph{MIT-BIH Noise Stress
+Test}, ainsi que les pathologies rares, et rapporte l'AUROC et le taux de faux
+positifs à $95$~\% de vrais positifs, ainsi que la couverture conforme sous
+corruption croissante.
+
+\textbf{Il n'est pas implémenté à la date de rédaction.} C'est la
+recommandation~R2 du comité, et elle est la seule des trois qui soit réalisable
+sans donnée nouvelle. Le chapitre~\ref{chap:benchmark} a montré qu'un effet de
+chaîne d'acquisition --- un changement de dérivation --- suffisait à déplacer une
+AUROC de $0{,}822$ à $0{,}908$ ; ce protocole est donc une nécessité, non un
+raffinement.
+
+\section{Règles d'orientation clinique}
+
+La règle différenciée présentée au chapitre~\ref{chap:cadre} --- incertitude
+épistémique élevée $\rightarrow$ avis spécialisé, incertitude aléatoire élevée
+$\rightarrow$ réacquisition du tracé --- suppose que les deux quantités soient
+distinguables, ce que le chapitre~\ref{chap:identifiabilite} a réfuté sur les
+modèles disponibles.
+
+Ce chapitre permet de la reformuler sans cette hypothèse, sur la base de la seule
+structure de l'ensemble de prédiction :
+\begin{itemize}
+\item \textbf{Ensemble singleton} --- classement automatique ;
+\item \textbf{Ensemble à plusieurs classes} --- escalade vers un avis expert, la
+  taille de l'ensemble indiquant l'ampleur de l'ambiguïté ;
+\item \textbf{Aucun ensemble confiant} --- abstention, et réacquisition si le
+  protocole d'artéfacts de la section~\ref{sec:artefacts} attribue le report à une
+  cause instrumentale.
+\end{itemize}
+Cette version a l'avantage d'être adossée à une garantie, et l'inconvénient de ne
+plus distinguer le manque de données du bruit de mesure --- distinction que
+seule la section~\ref{sec:artefacts}, une fois implémentée, pourra rétablir par
+voie expérimentale plutôt que par lecture de la décomposition.
+
+\section{Quels segments expliquent l'échec ?}
+
+Une analyse d'attribution restreinte accompagne ces résultats : sur les battements
+où la couverture échoue, quels segments du tracé --- intervalle QT, segment ST,
+onde T --- portent la responsabilité ? La question est traitée comme une
+\emph{section d'analyse} et non comme un chapitre autonome : l'interprétabilité
+n'a pas d'article dédié dans cette thèse, et le manuscrit ne revendique pas de
+contribution sur ce terrain.
+
+\section{Tableau de bord clinicien}
+
+La recommandation~R3 du comité portait sur les interfaces permettant au clinicien
+d'interpréter les scores d'incertitude. La réponse est un tableau de bord
+restituant, pour chaque tracé, le score d'incertitude, l'ensemble de prédiction et
+le motif de report.
+
+Deux précisions s'imposent. La recommandation est dissociée de l'étude sur panel
+d'experts, seule abandonnée : le recrutement et le protocole éthique excèdent le
+temps disponible. L'interface est donc livrée comme \emph{artefact logiciel}, non
+comme résultat validé --- et c'est la limite~(v) du
+chapitre~\ref{chap:synthese}. \textbf{Elle n'est pas développée à la date de
+rédaction.}

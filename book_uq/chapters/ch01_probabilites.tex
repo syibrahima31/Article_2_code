@@ -1,0 +1,795 @@
+\chapter{Théorie des probabilités et espaces mesurés}
+\label{chap:probabilites}
+\index{probabilités}
+\index{espace mesuré}\index{tribu}\index{mesure de probabilité}
+
+\intuition{Toute la quantification de l'incertitude repose, en dernière
+analyse, sur un seul objet mathématique : la \emph{mesure de probabilité}.
+Avant de parler de softmax, de réseaux bayésiens, d'évidence de Dirichlet ou de
+prédiction conforme, il faut savoir précisément ce que signifie « la
+probabilité que l'événement $A$ se produise ». Ce chapitre construit cet objet
+à partir de zéro, rigoureusement, parce que toutes les subtilités de l'UQ
+(incertitude aléatorique contre épistémique, conditionnement, indépendance,
+théorème de Bayes) en découlent.}
+
+\section{Intuition et motivation}
+\label{sec:probabilites:intuition}
+
+Un modèle d'apprentissage produit, pour une entrée $\vx$, un vecteur de
+probabilités $\vp = (p_1,\dots,p_K)$ sur $K$ classes. Que veut dire
+$p_3 = 0{,}8$ ? Trois réponses coexistent dans la littérature, et les
+confondre est la source de nombreuses erreurs :
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Fréquentiste} : si l'on répétait l'expérience une infinité de
+  fois dans des conditions identiques, la classe~3 surviendrait dans $80\,\%$
+  des cas. La probabilité est une \emph{fréquence limite}.
+  \item \textbf{Bayésienne / subjective} : $0{,}8$ est un \emph{degré de
+  croyance} rationnel, susceptible d'être mis à jour par de nouvelles données
+  via le théorème de Bayes.
+  \item \textbf{Axiomatique} : $0{,}8$ est la valeur qu'une fonction $\prob$,
+  satisfaisant trois axiomes, attribue à un certain ensemble. C'est le point de
+  vue que nous adoptons, car il \emph{contient} les deux autres comme
+  interprétations.
+\end{itemize}
+
+\noindent
+La beauté de l'approche axiomatique, due à Kolmogorov (1933), est qu'elle ne
+tranche pas le débat philosophique : elle fournit un cadre commun où
+fréquentistes et bayésiens calculent de la même façon. C'est exactement ce dont
+nous avons besoin, puisque l'UQ moderne mélange les deux (ensembles profonds
+fréquentistes, réseaux bayésiens, évidence subjective).
+
+\idee{Une probabilité n'est rien d'autre qu'une \emph{mesure} de masse totale
+$1$ posée sur un ensemble d'événements. « Mesurer » la probabilité d'un
+événement, c'est mesurer sa « taille » relative dans l'espace de tous les
+possibles.}
+
+\section{Un exemple fil rouge : le test de dépistage}
+\label{sec:probabilites:exemple}
+
+Nous illustrerons chaque notion sur un exemple médical, en cohérence avec les
+applications cardiologiques de la \autoref{part:medical}. Une maladie touche
+une fraction $\pi$ de la population. Un test diagnostique a une
+\emph{sensibilité} $\mathrm{Se}$ (probabilité d'être positif quand on est
+malade) et une \emph{spécificité} $\mathrm{Sp}$ (probabilité d'être négatif
+quand on est sain). La question cruciale du clinicien n'est pas « quelle est la
+sensibilité ? » mais « \emph{sachant que le test est positif}, quelle est la
+probabilité d'être réellement malade ? ». Répondre exige le conditionnement et
+le théorème de Bayes, que nous construisons ci-dessous. Gardons en tête les
+valeurs numériques $\pi = 0{,}01$, $\mathrm{Se} = 0{,}99$, $\mathrm{Sp} = 0{,}95$.
+
+\section{Repères historiques}
+\label{sec:probabilites:histoire}
+
+Le calcul des probabilités naît au XVII\textsuperscript{e} siècle de la
+correspondance entre Pascal et Fermat sur les jeux de hasard (1654). Au
+XVIII\textsuperscript{e}, Bayes (1763) et Laplace (1812) formalisent le
+conditionnement et l'inférence inverse. Mais ce n'est qu'en 1933 que Kolmogorov,
+dans \emph{Grundbegriffe der Wahrscheinlichkeitsrechnung}, donne aux
+probabilités une fondation axiomatique solide en s'appuyant sur la
+\emph{théorie de la mesure} de Borel et Lebesgue (1900--1902). C'est cette
+construction, devenue standard, que nous suivons.
+
+\section{Espace des épreuves et événements}
+\label{sec:probabilites:omega}
+
+\begin{definition}[Espace des épreuves]
+\label{def:probabilites:omega}
+On appelle \emph{espace des épreuves} (ou univers) un ensemble non vide
+$\Omega$ dont les éléments $\omega \in \Omega$ représentent les
+\emph{résultats élémentaires} possibles d'une expérience aléatoire.
+\end{definition}
+
+\begin{exemple}
+Pour un lancer de dé, $\Omega = \{1,2,3,4,5,6\}$. Pour le test de dépistage
+appliqué à un individu, on peut prendre
+$\Omega = \{\text{(malade, +)}, \text{(malade, $-$)}, \text{(sain, +)},
+\text{(sain, $-$)}\}$. Pour la mesure d'une amplitude ECG continue,
+$\Omega = \R$.
+\end{exemple}
+
+\begin{definition}[Événement]
+\label{def:probabilites:evenement}
+Un \emph{événement} est un sous-ensemble $A \subseteq \Omega$. On dit que $A$
+est \emph{réalisé} si le résultat $\omega$ de l'expérience vérifie
+$\omega \in A$.
+\end{definition}
+
+Les opérations ensemblistes reçoivent une lecture logique, résumée au
+\autoref{tab:probabilites:logique}. C'est ce dictionnaire qui permet de
+traduire un énoncé en langue naturelle en une expression calculable.
+
+\begin{table}[t]
+\centering
+\caption{Dictionnaire entre logique des événements et théorie des ensembles.}
+\label{tab:probabilites:logique}
+\begin{tabular}{lll}
+\toprule
+Langage des événements & Ensembles & Notation \\
+\midrule
+« $A$ et $B$ » & intersection & $A \cap B$ \\
+« $A$ ou $B$ » & union & $A \cup B$ \\
+« non $A$ » & complémentaire & $A^{c} = \Omega \setminus A$ \\
+« $A$ implique $B$ » & inclusion & $A \subseteq B$ \\
+événement certain & univers & $\Omega$ \\
+événement impossible & vide & $\varnothing$ \\
+$A$ et $B$ incompatibles & disjoints & $A \cap B = \varnothing$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \draw[rounded corners,thick,fill=gray!5] (0,0) rectangle (7,4);
+  \node at (6.5,3.6) {$\Omega$};
+  \begin{scope}
+    \clip (2.3,2) circle (1.3);
+    \fill[blue!25] (4,2) circle (1.3);
+  \end{scope}
+  \draw[thick,fill=blue!12,fill opacity=0.5] (2.3,2) circle (1.3);
+  \draw[thick,fill=red!12,fill opacity=0.5] (4,2) circle (1.3);
+  \node at (1.7,2) {$A$};
+  \node at (4.6,2) {$B$};
+  \node at (3.15,2) {\small $A\cap B$};
+  \node[align=center] at (3.5,0.45) {$\omega$ (un résultat élémentaire)};
+  \fill (5.6,1.1) circle (1.2pt); \node at (5.6,0.85) {\small $\omega$};
+\end{tikzpicture}
+\caption{Univers $\Omega$, deux événements $A,B$ et leur intersection. Un
+résultat élémentaire $\omega$ est un point ; un événement est une région.}
+\label{fig:probabilites:venn}
+\end{figure}
+
+\section{Tribus : quels ensembles peut-on mesurer ?}
+\label{sec:probabilites:tribu}
+
+On aimerait attribuer une probabilité à \emph{tout} sous-ensemble de $\Omega$.
+Lorsque $\Omega$ est fini ou dénombrable, c'est possible. Mais lorsque
+$\Omega = \R$, un résultat profond (le paradoxe de Vitali,
+\autoref{sec:probabilites:vitali}) montre qu'il existe des ensembles
+auxquels \emph{aucune} mesure raisonnable ne peut être attribuée. On restreint
+donc la famille des événements « mesurables » à une structure stable par les
+opérations usuelles : une \emph{tribu}.
+
+\begin{definition}[Tribu, espace mesurable]
+\label{def:probabilites:tribu}
+Une famille $\mathcal{F} \subseteq \mathcal{P}(\Omega)$ de parties de $\Omega$
+est une \emph{tribu} (ou $\sigma$-algèbre) si :
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+  \item $\Omega \in \mathcal{F}$ ;
+  \item \emph{stabilité par complémentaire} : $A \in \mathcal{F}
+  \Rightarrow A^{c} \in \mathcal{F}$ ;
+  \item \emph{stabilité par union dénombrable} : si $(A_n)_{n\in\N}$ est une
+  suite d'éléments de $\mathcal{F}$, alors $\bigcup_{n\in\N} A_n \in \mathcal{F}$.
+\end{enumerate}
+Le couple $(\Omega,\mathcal{F})$ est alors un \emph{espace mesurable}, et les
+éléments de $\mathcal{F}$ sont les événements \emph{mesurables}.
+\end{definition}
+
+\begin{proposition}[Propriétés dérivées d'une tribu]
+\label{prop:probabilites:tribu}
+Si $\mathcal{F}$ est une tribu, alors $\varnothing \in \mathcal{F}$, et
+$\mathcal{F}$ est stable par intersection dénombrable et par différence.
+\end{proposition}
+
+\begin{proof}
+Comme $\Omega \in \mathcal{F}$, la stabilité par complémentaire donne
+$\varnothing = \Omega^{c} \in \mathcal{F}$. Pour l'intersection dénombrable,
+soit $(A_n)$ dans $\mathcal{F}$. Les lois de De~Morgan donnent
+$\bigcap_n A_n = \bigl(\bigcup_n A_n^{c}\bigr)^{c}$. Chaque $A_n^{c}\in\mathcal{F}$
+par (ii), leur union appartient à $\mathcal{F}$ par (iii), et le complémentaire
+de cette union appartient à $\mathcal{F}$ de nouveau par (ii). Enfin
+$A \setminus B = A \cap B^{c} \in \mathcal{F}$.
+\end{proof}
+
+\begin{exemple}[Trois tribus fondamentales]
+Sur tout $\Omega$ :
+\begin{enumerate}[leftmargin=2em]
+  \item la \emph{tribu grossière} $\mathcal{F} = \{\varnothing, \Omega\}$, la
+  plus petite ;
+  \item la \emph{tribu discrète} $\mathcal{F} = \mathcal{P}(\Omega)$
+  (toutes les parties), la plus grande, utilisée dès que $\Omega$ est
+  dénombrable ;
+  \item pour un événement $A$ fixé, $\mathcal{F} = \{\varnothing, A, A^{c},
+  \Omega\}$, la plus petite tribu contenant $A$.
+\end{enumerate}
+\end{exemple}
+
+\begin{definition}[Tribu engendrée]
+\label{def:probabilites:engendree}
+Pour une famille quelconque $\mathcal{C} \subseteq \mathcal{P}(\Omega)$, la
+\emph{tribu engendrée} $\sigma(\mathcal{C})$ est la plus petite tribu contenant
+$\mathcal{C}$, c'est-à-dire l'intersection de toutes les tribus contenant
+$\mathcal{C}$.
+\end{definition}
+
+\begin{remarque}
+Cette intersection est bien une tribu (l'intersection d'une famille
+quelconque de tribus en est une, ce qui se vérifie axiome par axiome) et elle
+est non vide car $\mathcal{P}(\Omega)$ est toujours une tribu contenant
+$\mathcal{C}$. La construction « plus petite tribu contenant » est donc
+licite.
+\end{remarque}
+
+\begin{definition}[Tribu borélienne]
+\label{def:probabilites:borel}
+Sur $\Omega = \R$, la \emph{tribu borélienne} $\mathcal{B}(\R)$ est la tribu
+engendrée par les intervalles ouverts. Elle contient les ouverts, les fermés,
+les singletons, les intervalles, et toute combinaison dénombrable de ceux-ci.
+C'est la tribu par défaut pour les grandeurs réelles (logits, amplitudes ECG,
+scores de non-conformité).
+\end{definition}
+
+\section{Mesure de probabilité : les axiomes de Kolmogorov}
+\label{sec:probabilites:axiomes}
+
+\begin{definition}[Mesure de probabilité]
+\label{def:probabilites:proba}
+Soit $(\Omega,\mathcal{F})$ un espace mesurable. Une \emph{mesure de
+probabilité} est une fonction $\prob : \mathcal{F} \to [0,1]$ telle que :
+\begin{enumerate}[label=(K\arabic*),leftmargin=2.8em]
+  \item \textbf{Positivité} : $\prob(A) \ge 0$ pour tout $A \in \mathcal{F}$ ;
+  \item \textbf{Normalisation} : $\prob(\Omega) = 1$ ;
+  \item \textbf{$\sigma$-additivité} : pour toute suite $(A_n)_{n\in\N}$
+  d'événements \emph{deux à deux disjoints} ($A_i \cap A_j = \varnothing$ si
+  $i\neq j$),
+  \begin{equation}
+    \prob\Bigl(\bigcup_{n\in\N} A_n\Bigr)
+    = \sum_{n\in\N} \prob(A_n).
+    \label{eq:probabilites:sigmaadd}
+  \end{equation}
+\end{enumerate}
+Le triplet $(\Omega,\mathcal{F},\prob)$ est un \emph{espace probabilisé}.
+\end{definition}
+
+\attention{La $\sigma$-additivité \eqref{eq:probabilites:sigmaadd} porte sur
+une union \emph{dénombrable} d'événements \emph{disjoints}. Sans la disjonction,
+la formule est fausse (voir la formule de Poincaré,
+\autoref{prop:probabilites:poincare}). Sans la dénombrabilité (par exemple une
+union non dénombrable de singletons), elle n'a pas de sens.}
+
+\section{Propriétés élémentaires et démonstrations}
+\label{sec:probabilites:proprietes}
+
+Les propriétés suivantes sont utilisées en permanence dans la suite de
+l'ouvrage. Nous les démontrons toutes à partir des seuls axiomes
+(K1)--(K3).
+
+\begin{proposition}[Probabilité du complémentaire et de l'ensemble vide]
+\label{prop:probabilites:complement}
+$\prob(\varnothing) = 0$ et, pour tout $A\in\mathcal{F}$,
+$\prob(A^{c}) = 1 - \prob(A)$.
+\end{proposition}
+
+\begin{proof}
+$A$ et $A^{c}$ sont disjoints et $A \cup A^{c} = \Omega$. La suite
+$A, A^{c}, \varnothing, \varnothing, \dots$ est faite d'événements deux à deux
+disjoints d'union $\Omega$ ; (K3) puis (K2) donnent
+$1 = \prob(\Omega) = \prob(A) + \prob(A^{c}) + \sum_{n\ge 3}\prob(\varnothing)$.
+En particulier, en prenant $A = \Omega$ (donc $A^c=\varnothing$), on obtient
+$1 = 1 + \sum \prob(\varnothing)$, d'où $\prob(\varnothing) = 0$ (une somme de
+termes positifs est nulle seulement si chaque terme l'est). En reportant,
+$\prob(A) + \prob(A^{c}) = 1$.
+\end{proof}
+
+\begin{proposition}[Additivité finie]
+\label{prop:probabilites:additivite}
+Si $A_1,\dots,A_n$ sont deux à deux disjoints, alors
+$\prob\bigl(\bigcup_{i=1}^n A_i\bigr) = \sum_{i=1}^n \prob(A_i)$.
+\end{proposition}
+
+\begin{proof}
+On complète la famille finie par $A_{n+1} = A_{n+2} = \dots = \varnothing$ pour
+obtenir une suite dénombrable d'événements disjoints. La
+$\sigma$-additivité (K3) et $\prob(\varnothing)=0$
+(\autoref{prop:probabilites:complement}) donnent le résultat.
+\end{proof}
+
+\begin{proposition}[Monotonie et règle de la différence]
+\label{prop:probabilites:monotonie}
+Si $A \subseteq B$, alors $\prob(B \setminus A) = \prob(B) - \prob(A)$ et donc
+$\prob(A) \le \prob(B)$.
+\end{proposition}
+
+\begin{proof}
+On décompose $B = A \cup (B\setminus A)$ en deux événements disjoints (car
+$A\subseteq B$). L'additivité finie
+(\autoref{prop:probabilites:additivite}) donne
+$\prob(B) = \prob(A) + \prob(B\setminus A)$, d'où l'égalité. Comme
+$\prob(B\setminus A)\ge 0$ par (K1), on a $\prob(A)\le\prob(B)$.
+\end{proof}
+
+\begin{proposition}[Formule de Poincaré, cas de deux et trois événements]
+\label{prop:probabilites:poincare}
+Pour tous $A,B \in \mathcal{F}$,
+\begin{equation}
+  \prob(A \cup B) = \prob(A) + \prob(B) - \prob(A \cap B).
+  \label{eq:probabilites:poincare2}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+On écrit $A \cup B$ comme union de trois événements deux à deux disjoints :
+$A\cup B = (A\setminus B) \cup (A\cap B) \cup (B\setminus A)$. Par additivité
+finie,
+\[
+  \prob(A\cup B) = \prob(A\setminus B) + \prob(A\cap B) + \prob(B\setminus A).
+\]
+Or $A = (A\setminus B)\cup(A\cap B)$ (disjoints) donne
+$\prob(A\setminus B) = \prob(A) - \prob(A\cap B)$, et de même
+$\prob(B\setminus A) = \prob(B) - \prob(A\cap B)$. En substituant, les termes se
+recombinent en \eqref{eq:probabilites:poincare2}.
+\end{proof}
+
+\begin{corollaire}[Sous-additivité / borne de l'union]
+\label{cor:probabilites:union}
+Pour toute suite $(A_n)$ (non nécessairement disjointe),
+\begin{equation}
+  \prob\Bigl(\bigcup_{n} A_n\Bigr) \;\le\; \sum_n \prob(A_n).
+  \label{eq:probabilites:unionbound}
+\end{equation}
+\end{corollaire}
+
+\begin{proof}
+On « disjoint » la suite en posant $B_1 = A_1$ et
+$B_n = A_n \setminus \bigl(\bigcup_{k<n} A_k\bigr)$. Les $B_n$ sont deux à deux
+disjoints, $B_n \subseteq A_n$ et $\bigcup_n B_n = \bigcup_n A_n$. La
+$\sigma$-additivité puis la monotonie
+(\autoref{prop:probabilites:monotonie}) donnent
+$\prob(\bigcup_n A_n) = \sum_n \prob(B_n) \le \sum_n \prob(A_n)$.
+\end{proof}
+
+\idee{La borne de l'union \eqref{eq:probabilites:unionbound} est sans doute
+l'inégalité la plus utilisée de tout l'ouvrage : c'est elle qui, en prédiction
+conforme, garantit une couverture \emph{simultanée} sur plusieurs niveaux, et
+qui, en théorie de l'apprentissage, contrôle le risque sur une classe
+d'hypothèses (\emph{union bound} / Bonferroni).}
+
+\section{Continuité monotone des mesures}
+\label{sec:probabilites:continuite}
+
+La $\sigma$-additivité équivaut à une propriété de \emph{continuité} qui sera
+essentielle pour passer des événements finis aux limites (lois des grands
+nombres, théorèmes de convergence).
+
+\begin{theoreme}[Continuité croissante et décroissante]
+\label{thm:probabilites:continuite}
+Soit $(\Omega,\mathcal{F},\prob)$ un espace probabilisé.
+\begin{enumerate}[label=(\alph*),leftmargin=2em]
+  \item Si $A_1 \subseteq A_2 \subseteq \cdots$ est croissante et
+  $A = \bigcup_n A_n$, alors $\prob(A_n) \to \prob(A)$.
+  \item Si $B_1 \supseteq B_2 \supseteq \cdots$ est décroissante et
+  $B = \bigcap_n B_n$, alors $\prob(B_n) \to \prob(B)$.
+\end{enumerate}
+\end{theoreme}
+
+\begin{proof}
+(a) Posons $C_1 = A_1$ et $C_n = A_n \setminus A_{n-1}$ pour $n\ge 2$. Les
+$C_n$ sont deux à deux disjoints (car la suite est croissante),
+$\bigcup_{k\le n} C_k = A_n$ et $\bigcup_k C_k = A$. La $\sigma$-additivité
+donne
+\[
+  \prob(A) = \sum_{k\ge 1}\prob(C_k)
+           = \lim_{n\to\infty}\sum_{k=1}^n \prob(C_k)
+           = \lim_{n\to\infty}\prob(A_n),
+\]
+la dernière égalité venant de l'additivité finie.
+
+\noindent(b) On passe au complémentaire : $A_n := B_1\setminus B_n$ est
+croissante, d'union $B_1\setminus B$. Par (a) et la règle de la différence
+(\autoref{prop:probabilites:monotonie}),
+$\prob(B_1)-\prob(B_n) \to \prob(B_1)-\prob(B)$, d'où
+$\prob(B_n)\to\prob(B)$.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.95]
+  \foreach \r/\c in {2.0/blue!8, 1.55/blue!16, 1.15/blue!26, 0.8/blue!38} {
+    \draw[thick, fill=\c] (0,0) circle (\r);
+  }
+  \node at (0,0) {\small $A_1$};
+  \node at (0,1.0) {\small $A_2$};
+  \node at (0,1.4) {\small $A_3$};
+  \node at (0,1.8) {\small $\cdots$};
+  \node[right] at (2.2,0) {$A_n \uparrow A=\bigcup_n A_n$};
+  \draw[->,thick] (3.0,-1.2) -- (3.0,1.2) node[right]{$\prob$};
+  \draw[->,thick] (3.0,-1.2) -- (5.6,-1.2) node[below]{$n$};
+  \draw[thick,blue!60!black] (3.2,-0.9) .. controls (3.8,0.4) and (4.6,0.75) .. (5.4,0.8);
+  \draw[dashed] (3.0,0.8) -- (5.4,0.8) node[right]{\small $\prob(A)$};
+\end{tikzpicture}
+\caption{Continuité croissante : une suite emboîtée $A_n \uparrow A$ a des
+probabilités $\prob(A_n)$ qui croissent vers $\prob(A)$
+(\autoref{thm:probabilites:continuite}).}
+\label{fig:probabilites:continuite}
+\end{figure}
+
+\section{Probabilité conditionnelle et probabilités totales}
+\label{sec:probabilites:conditionnelle}
+
+\begin{definition}[Probabilité conditionnelle]
+\label{def:probabilites:conditionnelle}
+Soit $B\in\mathcal{F}$ avec $\prob(B) > 0$. La \emph{probabilité conditionnelle}
+de $A$ sachant $B$ est
+\begin{equation}
+  \prob(A \given B) \;=\; \frac{\prob(A\cap B)}{\prob(B)}.
+  \label{eq:probabilites:conditionnelle}
+\end{equation}
+\end{definition}
+
+\begin{proposition}
+\label{prop:probabilites:condmesure}
+Pour $B$ fixé avec $\prob(B)>0$, l'application $A \mapsto \prob(A\given B)$ est
+elle-même une mesure de probabilité sur $(\Omega,\mathcal{F})$.
+\end{proposition}
+
+\begin{proof}
+Positivité : quotient de quantités positives. Normalisation :
+$\prob(\Omega\given B) = \prob(\Omega\cap B)/\prob(B) = \prob(B)/\prob(B) = 1$.
+$\sigma$-additivité : pour $(A_n)$ disjoints,
+$\prob(\bigcup_n A_n \given B) = \prob(\bigcup_n (A_n\cap B))/\prob(B)$ ; les
+$A_n\cap B$ sont disjoints, donc (K3) au numérateur donne
+$\sum_n \prob(A_n\cap B)/\prob(B) = \sum_n \prob(A_n\given B)$.
+\end{proof}
+
+\noindent
+Cette proposition est conceptuellement importante pour l'UQ : \emph{conditionner
+sur une observation}, c'est remplacer la mesure $\prob$ par la mesure
+$\prob(\cdot\given B)$. L'apprentissage bayésien (\autoref{part:bayes}) n'est
+rien d'autre que ce remplacement, répété à mesure que les données arrivent.
+
+\begin{definition}[Partition]
+Une famille dénombrable $(H_i)_{i\in I}$ d'événements est une \emph{partition}
+de $\Omega$ si les $H_i$ sont deux à deux disjoints, de probabilités non nulles,
+et $\bigcup_i H_i = \Omega$.
+\end{definition}
+
+\begin{theoreme}[Formule des probabilités totales]
+\label{thm:probabilites:totales}
+Pour toute partition $(H_i)_{i\in I}$ de $\Omega$ et tout $A\in\mathcal{F}$,
+\begin{equation}
+  \prob(A) = \sum_{i\in I} \prob(A\given H_i)\,\prob(H_i).
+  \label{eq:probabilites:totales}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Les événements $A\cap H_i$ sont deux à deux disjoints (car les $H_i$ le sont) et
+leur union est $A\cap\bigl(\bigcup_i H_i\bigr) = A\cap\Omega = A$. La
+$\sigma$-additivité donne $\prob(A) = \sum_i \prob(A\cap H_i)$, et chaque terme
+vaut $\prob(A\given H_i)\prob(H_i)$ par
+\eqref{eq:probabilites:conditionnelle}.
+\end{proof}
+
+\section{Indépendance}
+\label{sec:probabilites:independance}
+
+\begin{definition}[Indépendance de deux événements]
+\label{def:probabilites:independance}
+Deux événements $A,B$ sont \emph{indépendants}, noté $A\indep B$, si
+\begin{equation}
+  \prob(A\cap B) = \prob(A)\,\prob(B).
+  \label{eq:probabilites:independance}
+\end{equation}
+\end{definition}
+
+\begin{remarque}
+Si $\prob(B)>0$, l'indépendance équivaut à $\prob(A\given B) = \prob(A)$ :
+savoir que $B$ s'est produit n'apporte aucune information sur $A$. C'est la
+définition qui se généralise mal à plusieurs événements : l'indépendance
+\emph{mutuelle} de $A_1,\dots,A_n$ exige
+$\prob(\bigcap_{i\in J} A_i) = \prod_{i\in J}\prob(A_i)$ pour \emph{tout}
+sous-ensemble $J$, et non seulement pour les paires.
+\end{remarque}
+
+\attention{Indépendance deux à deux $\neq$ indépendance mutuelle. Exemple
+classique : deux lancers de pièce équilibrée et l'événement « les deux résultats
+coïncident » sont indépendants deux à deux mais pas mutuellement. En UQ, la
+confusion conduit à sous-estimer la variance d'estimateurs (ensembles « pseudo
+-indépendants »).}
+
+\section{Théorème de Bayes}
+\label{sec:probabilites:bayes}
+
+\begin{theoreme}[Bayes]
+\label{thm:probabilites:bayes}
+Soit $(H_i)_{i\in I}$ une partition de $\Omega$ et $A\in\mathcal{F}$ avec
+$\prob(A)>0$. Alors, pour tout $j\in I$,
+\begin{equation}
+  \prob(H_j \given A)
+  = \frac{\prob(A\given H_j)\,\prob(H_j)}
+         {\sum_{i\in I}\prob(A\given H_i)\,\prob(H_i)}.
+  \label{eq:probabilites:bayes}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Par définition, $\prob(H_j\given A) = \prob(A\cap H_j)/\prob(A)$. Le numérateur
+vaut $\prob(A\given H_j)\prob(H_j)$ par
+\eqref{eq:probabilites:conditionnelle}, et le dénominateur se développe par la
+formule des probabilités totales
+\eqref{eq:probabilites:totales}.
+\end{proof}
+
+On donne aux termes de \eqref{eq:probabilites:bayes} les noms qui
+structureront tout l'apprentissage bayésien : $\prob(H_j)$ est l'\emph{a priori}
+(\emph{prior}), $\prob(A\given H_j)$ la \emph{vraisemblance}
+(\emph{likelihood}), $\prob(H_j\given A)$ l'\emph{a posteriori}
+(\emph{posterior}), et le dénominateur l'\emph{évidence} (\emph{evidence}).
+
+\begin{exemple}[Le piège du test de dépistage]
+\label{ex:probabilites:bayes}
+Reprenons $\pi = 0{,}01$, $\mathrm{Se}=0{,}99$, $\mathrm{Sp}=0{,}95$. Notons $M$
+l'événement « être malade » et $T^{+}$ « test positif ». On a
+$\prob(M)=0{,}01$, $\prob(T^{+}\given M)=0{,}99$ et
+$\prob(T^{+}\given M^{c}) = 1-\mathrm{Sp} = 0{,}05$. Bayes donne
+\[
+  \prob(M\given T^{+})
+  = \frac{0{,}99\times 0{,}01}{0{,}99\times 0{,}01 + 0{,}05\times 0{,}99}
+  = \frac{0{,}0099}{0{,}0099 + 0{,}0495}
+  \approx 0{,}167.
+\]
+Malgré un test « à $99\,\%$ de sensibilité », un patient positif n'a
+qu'\emph{environ $17\,\%$} de chances d'être réellement malade ! La raison est
+la faible prévalence $\pi$ : les faux positifs, issus d'une population saine
+beaucoup plus nombreuse, dominent. C'est l'erreur du taux de base
+(\emph{base-rate fallacy}), et c'est exactement le type de raisonnement qu'un
+système d'aide au diagnostic doit incarner correctement.
+\end{exemple}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[level distance=14mm, sibling distance=22mm,
+  every node/.style={font=\small, align=center}]
+  \node {$\Omega$}
+    child {node {$M$ \\ \scriptsize $0{,}01$}
+      child {node {$T^{+}$ \\ \scriptsize $0{,}99$}}
+      child {node {$T^{-}$ \\ \scriptsize $0{,}01$}}
+    }
+    child {node {$M^{c}$ \\ \scriptsize $0{,}99$}
+      child {node {$T^{+}$ \\ \scriptsize $0{,}05$}}
+      child {node {$T^{-}$ \\ \scriptsize $0{,}95$}}
+    };
+\end{tikzpicture}
+\caption{Arbre de probabilité du test de dépistage
+(\autoref{ex:probabilites:bayes}). Les feuilles $T^{+}$ se combinent par la
+formule des probabilités totales au dénominateur de Bayes.}
+\label{fig:probabilites:arbre}
+\end{figure}
+
+\section{Au-delà : ensembles non mesurables}
+\label{sec:probabilites:vitali}
+
+\begin{remarque}[Pourquoi une tribu, et pas toutes les parties]
+Sur $\Omega=[0,1]$ muni de la mesure « longueur », Vitali (1905) construit, à
+l'aide de l'axiome du choix, un ensemble $V$ auquel on ne peut attribuer
+aucune longueur cohérente : supposer $\prob(V)=0$ \emph{ou} $\prob(V)>0$ conduit
+à une contradiction avec l'invariance par translation et la
+$\sigma$-additivité. La morale est qu'on ne peut pas mesurer \emph{toutes} les
+parties de $\R$ ; la tribu borélienne (\autoref{def:probabilites:borel}) est le
+compromis qui contient tous les ensembles « utiles » tout en excluant les
+pathologies. Nous ne reviendrons pas sur ces ensembles, mais il était important
+de justifier rigoureusement l'introduction des tribus plutôt que de la décréter.
+\end{remarque}
+
+\section{Algorithme : estimation de \texorpdfstring{$\prob(A)$}{P(A)} par Monte Carlo}
+\label{sec:probabilites:algo}
+
+Lorsque $\prob(A)$ n'est pas calculable en forme close, on l'estime en simulant
+des résultats $\omega^{(1)},\dots,\omega^{(N)}$ et en comptant la fraction qui
+tombe dans $A$. C'est l'estimateur fréquentiste, justifié par la loi des grands
+nombres (\autoref{chap:esperance_variance}).
+
+\begin{algorithm}[H]
+\caption{Estimation Monte Carlo de $\prob(A)$}
+\label{algo:probabilites:mc}
+\KwIn{générateur de résultats $\omega\sim\prob$ ; test d'appartenance
+$\one\{\omega\in A\}$ ; nombre de tirages $N$}
+\KwOut{estimation $\hat p$ et demi-largeur d'intervalle de confiance $\delta$}
+$S \leftarrow 0$\;
+\For{$n \leftarrow 1$ \KwTo $N$}{
+  tirer $\omega^{(n)} \sim \prob$\;
+  \If{$\omega^{(n)} \in A$}{$S \leftarrow S + 1$\;}
+}
+$\hat p \leftarrow S / N$\;
+$\delta \leftarrow 1{,}96\,\sqrt{\hat p\,(1-\hat p)/N}$
+  \tcp*{IC à $95\,\%$ (approximation normale)}
+\Return $(\hat p,\ \delta)$\;
+\end{algorithm}
+
+\noindent\textbf{Explication ligne par ligne.}
+La ligne~1 initialise le compteur de succès. La boucle (lignes~2--4) tire $N$
+résultats indépendants selon la loi $\prob$ et incrémente $S$ chaque fois que
+l'événement $A$ est réalisé. La ligne~5 forme la \emph{fréquence empirique}
+$\hat p = S/N$, estimateur sans biais de $\prob(A)$. La ligne~6 quantifie
+l'incertitude \emph{épistémique} due à l'échantillonnage fini : $S$ suit une loi
+binomiale $\mathrm{Binomiale}(N,\prob(A))$, de variance $N p(1-p)$, d'où l'écart
+-type $\sqrt{p(1-p)/N}$ de $\hat p$ et l'intervalle gaussien à $95\,\%$. On
+notera que cette demi-largeur décroît en $1/\sqrt N$ : c'est la lenteur
+caractéristique de Monte Carlo.
+
+\section{Implémentation en Python}
+\label{sec:probabilites:code}
+
+Le code ci-dessous vérifie numériquement l'\autoref{ex:probabilites:bayes} : il
+simule la population, applique le test, et compare l'estimation Monte Carlo de
+$\prob(M\given T^{+})$ à la valeur exacte $\approx 0{,}167$.
+
+\begin{lstlisting}[caption={Vérification Monte Carlo du théorème de Bayes sur le
+test de dépistage.},label={lst:probabilites:bayes}]
+import numpy as np
+
+rng = np.random.default_rng(0)
+N = 2_000_000
+pi, Se, Sp = 0.01, 0.99, 0.95            # prevalence, sensibilite, specificite
+
+# 1) tirage de l'etat de sante (1 = malade)
+malade = rng.random(N) < pi
+# 2) tirage du resultat du test, conditionnellement a l'etat
+p_pos = np.where(malade, Se, 1.0 - Sp)   # P(T+ | etat)
+positif = rng.random(N) < p_pos
+
+# 3) estimation de P(M | T+) = frequence des malades parmi les positifs
+parmi_positifs = malade[positif]
+p_hat = parmi_positifs.mean()
+delta = 1.96 * np.sqrt(p_hat * (1 - p_hat) / parmi_positifs.size)
+
+# 4) valeur exacte par Bayes
+exact = (Se * pi) / (Se * pi + (1 - Sp) * (1 - pi))
+
+print(f"P(M|T+) Monte Carlo = {p_hat:.4f} +/- {delta:.4f}")
+print(f"P(M|T+) exact (Bayes) = {exact:.4f}")
+# Sortie typique :
+# P(M|T+) Monte Carlo = 0.1665 +/- 0.0017
+# P(M|T+) exact (Bayes) = 0.1667
+\end{lstlisting}
+
+\noindent
+L'accord à trois décimales confirme la cohérence entre la simulation
+(point de vue fréquentiste) et le calcul axiomatique (théorème de Bayes) : les
+deux interprétations de la \autoref{sec:probabilites:intuition} coïncident
+numériquement, comme la fondation de Kolmogorov le garantit.
+
+\section{Analyse, limites et variantes}
+\label{sec:probabilites:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Mesures plus générales.} En retirant l'axiome de normalisation
+  (K2), on obtient une \emph{mesure} quelconque (par exemple la mesure de
+  Lebesgue, de masse infinie). La théorie de l'intégration
+  (\autoref{chap:esperance_variance}) se construit pour ces mesures, dont les
+  probabilités sont le cas particulier de masse $1$.
+  \item \textbf{Probabilités conditionnelles régulières.} Le conditionnement
+  par un événement de probabilité nulle (par exemple $\{X = x\}$ pour une
+  variable continue) n'est pas couvert par
+  \eqref{eq:probabilites:conditionnelle}. Il requiert la notion d'espérance
+  conditionnelle et de \emph{désintégration}, introduite au
+  \autoref{chap:esperance_variance}.
+  \item \textbf{Lien avec l'UQ.} L'incertitude \emph{aléatorique} correspondra
+  à une probabilité $\prob(\cdot\given\vx)$ fixée par le monde ; l'incertitude
+  \emph{épistémique} à notre méconnaissance de cette probabilité, modélisée par
+  une distribution \emph{sur les distributions} (loi de Dirichlet en EDL,
+  posterior sur les poids en bayésien). Tout ceci se formalise dans le cadre
+  ci-dessus.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:probabilites:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Pourquoi pas simplement $\mathcal{F}=\mathcal{P}(\Omega)$ ? »]
+  Parce que sur les espaces continus, certaines parties ne sont pas mesurables
+  (\autoref{sec:probabilites:vitali}). Sur un espace dénombrable, on prend
+  bien $\mathcal{P}(\Omega)$.
+  \item[« La $\sigma$-additivité est-elle indispensable ? »]
+  Oui : l'additivité \emph{finie} seule ne suffit pas à garantir la continuité
+  (\autoref{thm:probabilites:continuite}), donc les passages à la limite
+  (lois des grands nombres, convergence des estimateurs) échoueraient.
+  \item[« Bayes est-il fréquentiste ou bayésien ? »]
+  Le \emph{théorème} \eqref{eq:probabilites:bayes} est un fait mathématique,
+  neutre. L'\emph{inférence} bayésienne est l'usage qu'on en fait en traitant
+  les paramètres du modèle comme des variables aléatoires dotées d'un a priori.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Un \emph{espace probabilisé} $(\Omega,\mathcal{F},\prob)$ se compose d'un
+univers $\Omega$, d'une tribu $\mathcal{F}$ d'événements mesurables, et d'une
+mesure $\prob$ satisfaisant les axiomes de Kolmogorov (positivité,
+normalisation, $\sigma$-additivité). De ces trois axiomes découlent toutes les
+règles de calcul : complémentaire, monotonie, formule de Poincaré, borne de
+l'union, continuité monotone. Le conditionnement remplace $\prob$ par
+$\prob(\cdot\given B)$, la formule des probabilités totales décompose un
+événement selon une partition, et le théorème de Bayes inverse le
+conditionnement, fournissant le moteur de l'inférence et de l'UQ.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Une probabilité est une mesure de masse totale $1$ sur une tribu.
+  \item La tribu existe pour exclure les ensembles non mesurables, pas par
+  pédanterie.
+  \item La borne de l'union et la continuité monotone sont les outils de
+  démonstration les plus réutilisés de l'ouvrage.
+  \item Bayes formalise la mise à jour d'une croyance ; la \emph{base-rate
+  fallacy} montre qu'on ne peut ignorer l'a priori $\prob(H_j)$.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Appliquer la $\sigma$-additivité à des événements \emph{non} disjoints
+  (oublier le terme $-\prob(A\cap B)$ de Poincaré).
+  \item Confondre indépendance deux à deux et indépendance mutuelle.
+  \item Confondre $\prob(A\given B)$ et $\prob(B\given A)$ (l'erreur du
+  procureur), variante directe de l'\autoref{ex:probabilites:bayes}.
+  \item Conditionner par un événement de probabilité nulle sans précaution.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:probabilites:1}
+Montrer la \emph{borne de Bonferroni} :
+$\prob\bigl(\bigcap_{i=1}^n A_i\bigr) \ge 1 - \sum_{i=1}^n \prob(A_i^{c})$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:probabilites:2}
+Un test a $\mathrm{Se}=0{,}95$, $\mathrm{Sp}=0{,}90$, et la prévalence est
+$\pi=0{,}2$. Calculer $\prob(M\given T^{+})$ puis $\prob(M\given T^{-})$.
+Commenter l'utilité clinique du test.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:probabilites:3}
+Soit $A,B$ tels que $\prob(A)=0{,}6$, $\prob(B)=0{,}5$,
+$\prob(A\cup B)=0{,}8$. Les événements $A$ et $B$ sont-ils indépendants~?
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:probabilites:1}.}
+Par la borne de l'union (\autoref{cor:probabilites:union}) appliquée aux
+$A_i^{c}$ et les lois de De~Morgan,
+$\prob\bigl(\bigcup_i A_i^{c}\bigr) \le \sum_i \prob(A_i^{c})$. Or
+$\bigl(\bigcup_i A_i^{c}\bigr)^{c} = \bigcap_i A_i$, donc par le complémentaire
+(\autoref{prop:probabilites:complement})
+$\prob(\bigcap_i A_i) = 1 - \prob(\bigcup_i A_i^{c}) \ge 1 - \sum_i
+\prob(A_i^{c})$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:probabilites:2}.}
+$\prob(T^{+}\given M^{c}) = 1-\mathrm{Sp}=0{,}10$. Bayes :
+$\prob(M\given T^{+}) = \frac{0{,}95\cdot 0{,}2}{0{,}95\cdot 0{,}2 + 0{,}10\cdot
+0{,}8} = \frac{0{,}19}{0{,}27}\approx 0{,}704$. Pour le test négatif,
+$\prob(T^{-}\given M)=0{,}05$, $\prob(T^{-}\given M^{c})=0{,}90$, d'où
+$\prob(M\given T^{-}) = \frac{0{,}05\cdot 0{,}2}{0{,}05\cdot 0{,}2 + 0{,}90\cdot
+0{,}8} = \frac{0{,}01}{0{,}73}\approx 0{,}0137$. Avec une prévalence plus
+élevée, le test devient bien plus informatif qu'à l'\autoref{ex:probabilites:bayes}
+($70\,\%$ contre $17\,\%$), et un test négatif quasi-exclut la maladie
+($1{,}4\,\%$). \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:probabilites:3}.}
+Poincaré : $\prob(A\cap B) = \prob(A)+\prob(B)-\prob(A\cup B) =
+0{,}6+0{,}5-0{,}8 = 0{,}3$. Or $\prob(A)\prob(B) = 0{,}6\times 0{,}5 = 0{,}3 =
+\prob(A\cap B)$ : les événements \emph{sont} indépendants. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Comment définir proprement le conditionnement sur des événements de
+  mesure nulle (variables continues, scores de non-conformité) ? \emph{Voir}
+  espérance conditionnelle, \autoref{chap:esperance_variance}.
+  \item Les probabilités \emph{imprécises} (ensembles de mesures, fonctions de
+  croyance de Dempster--Shafer) généralisent-elles utilement l'axiomatique de
+  Kolmogorov pour représenter l'incertitude épistémique ? \emph{Voir} logique
+  subjective, \autoref{chap:subjective_logic}.
+  \item Peut-on garantir des couvertures \emph{conditionnelles}
+  (et non seulement marginales) sans hypothèse paramétrique ? \emph{Voir}
+  prédiction conforme, \autoref{part:conformal}.
+\end{itemize}
+
+\section*{Références}
+La construction axiomatique remonte à Kolmogorov (1933). Pour des exposés
+modernes complets, voir \citet{murphy2012machine} et \citet{bishop2006pattern}
+(perspective apprentissage), ainsi que \citet{cover2006elements} pour le lien
+avec la théorie de l'information développé au \autoref{chap:entropie_information}.

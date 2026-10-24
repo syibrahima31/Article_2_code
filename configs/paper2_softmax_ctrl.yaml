@@ -1,0 +1,55 @@
+# Paper 2 (CNRIA 2026) — baseline contrôlée demandée par les rapporteurs R2/R3 :
+# MÊME backbone InceptionTime, MÊME split, MÊME recette d'optimisation que le
+# run EDL de l'article ; seule la tête change (softmax + entropie croisée).
+# Les hyperparamètres reproduisent exactement le bloc `config` de
+# outputs/mitdb_inceptiontime_strict/inception_edl/results_inceptiontime_strict.json
+
+model_type: "standard"
+
+seed: 42
+device: "cuda"
+
+model:
+  input_length: 500
+  num_classes: 5
+  bottleneck_size: 32
+  dropout: 0.0
+
+training:
+  epochs: 100
+  batch_size: 64
+  lr_start: 0.0001
+  lr_max: 0.0003          # identique au run EDL (et non 1e-3)
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  early_stopping_patience: 20
+  min_epochs_before_early_stop: 30
+  early_stopping_min_delta: 0.0005
+
+optimization:
+  weighted_sampler: true
+  warmup_epochs: 5
+  focal_loss: false       # entropie croisée simple → contraste EDL vs softmax
+  focal_gamma: 2.0
+  label_smoothing: 0.05
+  mixup_prob: 0.0         # identique au run EDL
+  mixup_alpha: 0.2
+  tta_test: false         # identique au run EDL
+  edl_evidence_cap: 20.0
+  edl_lambda_max: 0.05
+  edl_warmup_epochs: 10
+
+data:
+  dataset_type: "manifest"
+  manifest_root: "data/mitdb"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+
+ensemble:
+  n_members: 5
+  seeds: [42, 43, 44, 45, 46]
+
+output:
+  dir: "outputs/paper2_baselines/softmax"

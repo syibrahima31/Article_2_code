@@ -1,0 +1,128 @@
+% ======================================================================
+%  QUANTIFICATION DE L'INCERTITUDE EN INTELLIGENCE ARTIFICIELLE
+%  Manuel universitaire — fichier principal.
+%
+%  Compilation (pdflatex) :
+%    pdflatex main
+%    bibtex   main
+%    makeglossaries main
+%    makeindex  main
+%    pdflatex main
+%    pdflatex main
+%  (un Makefile est fourni : « make »)
+% ======================================================================
+\documentclass[11pt,a4paper,openright]{book}
+
+\input{preamble/packages}
+\input{preamble/theorems}
+\input{preamble/macros}
+
+% --- Bibliographie, glossaire, index ---
+\bibliographystyle{plainnat}
+\makeglossaries
+\makeindex
+\loadglsentries{backmatter/glossary}
+
+\begin{document}
+
+% ======================== FRONT MATTER ================================
+\frontmatter
+\input{frontmatter/titlepage}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\input{frontmatter/preface}
+\input{frontmatter/notation}
+
+% ======================== MAIN MATTER =================================
+\mainmatter
+
+% ----- PARTIE I -----
+\part{Fondements mathématiques}\label{part:fondements}
+\input{chapters/ch01_probabilites}
+\input{chapters/ch02_variables_aleatoires}
+\input{chapters/ch03_esperance_variance}
+\input{chapters/ch04_entropie_information}
+\input{chapters/ch05_divergences}
+\input{chapters/ch06_inference}
+
+% ----- PARTIE II -----
+\part{Machine Learning probabiliste}\label{part:mlproba}
+\input{chapters/ch07_classification_regression}
+\input{chapters/ch08_softmax_crossentropy}
+\input{chapters/ch09_intro_calibration}
+
+% ----- PARTIE III -----
+\part{Les différentes formes d'incertitude}\label{part:formes}
+\input{chapters/ch10_aleatoric_epistemic}
+\input{chapters/ch11_taxonomie_incertitude}
+
+% ----- PARTIE IV -----
+\part{Calibration des modèles}\label{part:calibration}
+\input{chapters/ch12_mesures_calibration}
+\input{chapters/ch13_methodes_calibration}
+
+% ----- PARTIE V -----
+\part{Détection hors-distribution (OOD)}\label{part:ood}
+\input{chapters/ch14_distribution_shift}
+\input{chapters/ch15_methodes_ood}
+
+% ----- PARTIE VI -----
+\part{Deep Learning bayésien}\label{part:bayes}
+\input{chapters/ch16_fondements_bayesiens}
+\input{chapters/ch17_methodes_bayesiennes}
+
+% ----- PARTIE VII -----
+\part{Evidential Deep Learning}\label{part:edl}
+\input{chapters/ch18_subjective_logic}
+\input{chapters/ch19_dirichlet_incertitude}
+\input{chapters/ch20_edl_apprentissage}
+
+% ----- PARTIE VIII -----
+\part{Conformal Prediction}\label{part:conformal}
+\input{chapters/ch21_theorie_conformal}
+\input{chapters/ch22_algorithmes_conformal}
+
+% ----- PARTIE IX -----
+\part{Conformal Classification}\label{part:conformalclf}
+\input{chapters/ch23_aps_raps}
+\input{chapters/ch24_selective_classification}
+
+% ----- PARTIE X -----
+\part{Conformal Regression}\label{part:conformalreg}
+\input{chapters/ch25_conformal_regression}
+
+% ----- PARTIE XI -----
+\part{Applications médicales}\label{part:medical}
+\input{chapters/ch26_applications_medicales}
+
+% ----- PARTIE XII -----
+\part{Étude de cas}\label{part:casetude}
+\input{chapters/ch27_pipeline_mitbih}
+\input{chapters/ch28_analyse_metriques}
+
+% ======================== ANNEXES ====================================
+\appendix
+\part{Annexes}\label{part:annexes}
+\input{backmatter/appendixA}
+\input{backmatter/appendixB}
+\input{backmatter/appendixC}
+
+% ======================== BACK MATTER ================================
+\backmatter
+
+% --- Glossaire et acronymes ---
+\glsaddall
+\printglossary[type=\acronymtype,title={Liste des acronymes}]
+\printglossary[title={Glossaire}]
+
+% --- Bibliographie ---
+\nocite{*}
+\bibliography{bibliography/references}
+
+% --- Index ---
+\printindex
+
+\end{document}

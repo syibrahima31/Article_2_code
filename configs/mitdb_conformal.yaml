@@ -1,0 +1,46 @@
+# Conformal Evidential ECG — generic CNN + EDL + conformal prediction
+seed: 42
+device: "cpu"   # -> "cuda" sur Colab
+
+heads: ["edl", "softmax"]   # ablation : la tête évidentielle aide-t-elle vs softmax ?
+
+model:
+  input_length: 500
+  num_classes: 5
+  hidden_dim: 128
+  evidence_cap: 20.0
+
+training:
+  epochs: 80
+  batch_size: 128
+  lr: 0.0003                 # #3 : 5e-4 oscillait -> 3e-4 plus stable
+  weight_decay: 0.0001
+  warmup_epochs: 5           # warmup linéaire puis cosine annealing
+  mixup_prob: 0.0
+  mixup_alpha: 0.2
+  edl_lambda_max: 0.01       # #2 : KL réduit (0.05 -> 0.01) -> EDL moins conservateur
+  edl_warmup: 15             # #2 : annealing plus lent
+  focal_softmax: true        # #1 : Focal Loss class-balanced pour la tête softmax
+  focal_gamma: 2.0
+  early_stopping_patience: 15
+  min_epochs_before_early_stop: 25
+
+conformal:
+  alphas: [0.10, 0.05]      # couverture cible 90% et 95%
+  methods: ["aps", "raps"]  # APS et RAPS (régularisé)
+  k_reg: 1                  # RAPS : pas de pénalité pour les 1ères classes
+  lam: 0.01                 # RAPS : poids de régularisation (sets plus petits)
+
+data:
+  dataset_type: "manifest"
+  manifest_root: "data/mitdb"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+
+ensemble:
+  seeds: [42, 43, 44, 45, 46]
+
+output:
+  dir: "outputs/mitdb_conformal"

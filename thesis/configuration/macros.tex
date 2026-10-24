@@ -1,0 +1,43 @@
+% =====================================================================
+%  Macros et environnements propres au manuscrit
+%  (importé manuellement par main.tex)
+%
+%  Règle : les notations se définissent ICI et nulle part ailleurs.
+%  Ne pas les redéfinir chapitre par chapitre — c'est la première cause
+%  d'incohérence entre chapitres issus d'articles différents.
+% =====================================================================
+
+% --- Environnements mathématiques ---
+\theoremstyle{plain}
+\newtheorem{theorem}{Théorème}[chapter]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemme}
+\newtheorem{corollary}[theorem]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Définition}
+\newtheorem{assumption}[theorem]{Hypothèse}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remarque}
+
+% --- Notations récurrentes de la thèse ---
+\newcommand{\Unc}{\mathcal{U}}              % incertitude totale
+\newcommand{\Uep}{\Unc_{\mathrm{ep}}}       % épistémique
+\newcommand{\Ual}{\Unc_{\mathrm{al}}}       % aléatoire
+\newcommand{\Ucf}{\Unc_{\mathrm{cf}}}       % conflit inter-modalités (chap. 6)
+\newcommand{\Dir}{\mathrm{Dir}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+
+% --- Composition ---
+\tolerance=1500
+\emergencystretch=1.5em
+
+% Placement des flottants : évite les pages étirées quand un tableau
+% monopolise le haut de page (boîtes verticales sous-remplies)
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.70}
+\renewcommand{\textfraction}{0.15}
+\renewcommand{\floatpagefraction}{0.70}
+% Pages à hauteur variable plutôt qu'étirées (usage courant en thèse)
+\raggedbottom

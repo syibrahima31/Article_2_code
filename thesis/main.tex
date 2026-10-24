@@ -1,0 +1,93 @@
+% =====================================================================
+%  Manuscrit de thèse — Ibrahima Sy
+%  Analyse des signaux ECG par intelligence artificielle pour la fiabilité
+%  clinique : modélisation de l'incertitude et prise en compte des
+%  variations induites par les comorbidités MCV–MNT
+%
+%  Classe    : yathesis (classe française de référence pour les thèses)
+%  Compilation : latexmk -pdf main.tex   (latexmkrc fourni)
+%  Repli     : main_book.tex — version antérieure sur la classe `book`,
+%              conservée compilable au cas où un modèle officiel de
+%              l'école doctorale imposerait un autre gabarit.
+%
+%  Métadonnées (titre, jury, école doctorale, dates) :
+%              configuration/characteristics.tex
+%  Notations et environnements : configuration/macros.tex
+%  Bibliographie : configuration/thesis.cfg -> bib/references.bib
+% =====================================================================
+\documentclass[a4paper,12pt,french]{yathesis}
+
+% --- Packages non chargés par yathesis ---
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{subcaption}
+\usepackage{microtype}
+\usepackage{tikz}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+% --- Macros, environnements mathématiques et réglages de composition ---
+\input{configuration/macros}
+
+\begin{document}
+
+% Pages de couverture et de titre (métadonnées : configuration/characteristics.tex)
+\maketitle
+
+% ---------------------------------------------------------------------
+%  Partie liminaire
+% ---------------------------------------------------------------------
+\makekeywords
+\makelaboratory
+
+\input{liminaires/resumes}
+
+\include{liminaires/remerciements}
+
+% Sommaire (table des matières abrégée)
+\tableofcontents[depth=chapter,name=Sommaire]
+
+\listoftables
+\listoffigures
+
+% ---------------------------------------------------------------------
+%  Corps du manuscrit
+% ---------------------------------------------------------------------
+\mainmatter
+
+\part{Le socle : construire et mesurer}
+\include{chapters/ch1_cadre}
+\include{chapters/ch2_modele_hybride}
+\include{chapters/ch3_benchmark}
+
+\part{Le cœur : ce qui tient, et ce qu'on garantit}
+\include{chapters/ch4_identifiabilite}
+\include{chapters/ch5_garanties}
+\include{chapters/ch6_conflit_modalites}
+
+\part{Bilan}
+\include{chapters/ch7_synthese}
+
+% Liste des références bibliographiques
+\printbibliography[heading=bibintoc,title={Bibliographie}]
+
+% ---------------------------------------------------------------------
+%  Partie finale
+% ---------------------------------------------------------------------
+\backmatter
+
+% Table des matières détaillée
+\tableofcontents
+
+% 4e de couverture (titre, résumés et mots clés)
+\makebackcover
+
+\end{document}

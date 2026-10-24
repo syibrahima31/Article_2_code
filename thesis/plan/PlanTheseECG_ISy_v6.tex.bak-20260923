@@ -1,0 +1,721 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{fancyvrb}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+
+% --- Palette du fil narratif ---
+\definecolor{acquis}{RGB}{222,236,226}   % vert pâle  : réalisé
+\definecolor{acquisb}{RGB}{60,120,85}
+\definecolor{encours}{RGB}{252,243,222}  % ambre pâle : en cours
+\definecolor{encoursb}{RGB}{176,128,30}
+\definecolor{avenir}{RGB}{238,240,244}   % gris pâle  : à venir
+\definecolor{avenirb}{RGB}{120,128,142}
+\definecolor{coeur}{RGB}{226,234,248}    % bleu       : contribution nouvelle
+\definecolor{coeurb}{RGB}{40,80,160}
+\definecolor{cstb}{RGB}{150,60,40}       % rouge brique : ancrage CST
+
+\tikzset{
+  bloc/.style={rounded corners=2pt, draw, line width=0.7pt, align=center,
+               inner sep=5pt, font=\footnotesize, text width=#1},
+  fait/.style={bloc=#1, fill=acquis, draw=acquisb},
+  cours/.style={bloc=#1, fill=encours, draw=encoursb},
+  futur/.style={bloc=#1, fill=avenir, draw=avenirb},
+  noyau/.style={bloc=#1, fill=coeur, draw=coeurb, line width=1.1pt},
+  fleche/.style={->, >=stealth, line width=0.9pt, draw=black!55},
+  etiq/.style={font=\scriptsize\itshape, text=black!60},
+}
+
+\tolerance=1500
+\emergencystretch=1.5em
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{5pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\newcommand{\etat}[1]{\textit{[#1]}}
+\newcommand{\cst}[1]{\textcolor{cstb}{\textbf{[#1]}}}
+
+\title{\vspace{-1.5cm}Analyse des signaux ECG par intelligence artificielle pour la
+fiabilité clinique : modélisation de l'incertitude et prise en compte des variations
+induites par les comorbidités MCV--MNT\\[0.5em]
+\large \emph{Quand la décomposition de l'incertitude est-elle fiable,
+et que peut-on garantir en son absence ?}\\[0.4em]
+\normalsize Projet de thèse --- état des lieux et plan détaillé\\
+(version 6 --- réalignée sur le rapport du Comité de Suivi de Thèse du 11 février 2026)}
+\author{Ibrahima Sy}
+\date{14 août 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{center}
+\fbox{\parbox{0.93\textwidth}{\small
+\textbf{Note sur cette version.} La version 5 (20 juillet 2026) avait reformulé le sujet
+autour de la validité de la décomposition épistémique/aléatoire. Ce fil scientifique est
+\emph{intégralement conservé} ici, mais il est remis à sa place : il est le \emph{moyen} de
+traiter les objectifs déclarés au comité, non leur remplacement. Le titre officiel et
+l'axe comorbidités MCV--MNT sont rétablis au premier rang, une section de traçabilité
+(§\ref{sec:cst}) répond point par point au rapport du 11 février 2026, et l'état
+d'avancement des articles est corrigé sur les faits vérifiés au 14 août 2026.}}
+\end{center}
+
+\section{En une phrase}
+
+\begin{quote}
+\textbf{La thèse construit des modèles ECG capables d'exprimer leur incertitude de façon
+digne de confiance, et établit à quelles conditions cette incertitude reste fiable
+sur les sous-populations porteuses de comorbidités MCV--MNT --- là où la variabilité
+inter-patients est la plus forte et où l'utilité clinique se joue.}
+\end{quote}
+
+Un objet unique, \textbf{la validité de la décomposition de l'incertitude}, sert de fil
+rouge : elle est d'abord \emph{construite} (Article 2, accepté), puis \emph{interrogée}
+théoriquement (Chapitre 4), \emph{secourue} par une garantie indépendante du modèle
+(Chapitre 5), \emph{éprouvée sur les sous-populations comorbides} (Chapitre 5), et enfin
+\emph{poussée jusqu'à son point de rupture} là où deux modalités se contredisent
+(Chapitre 6).
+
+\section{Fidélité aux objectifs déclarés}
+\label{sec:fidelite}
+
+Le comité de décembre 2026 évalue l'atteinte des objectifs inscrits au rapport du
+11 février 2026. Le tableau ci-dessous établit la correspondance, sans embellissement.
+
+\begin{center}
+\begin{tabular}{L{5.6cm} L{6.5cm} L{2.6cm}}
+\toprule
+\textbf{Objectif déclaré au CST} & \textbf{Où il est traité} & \textbf{État}\\
+\midrule
+Modèles capables non seulement de prédire mais d'exprimer leur niveau d'incertitude &
+Modèle hybride bayésien--évidentiel, Chap. 2 --- Article 2 & \textbf{Atteint}\\
+Identifier les prédictions fiables, ambiguës ou hors distribution &
+Rejet sélectif et protocole OOD, Chap. 3 et 5 --- Articles 3, 4, 5 & \textbf{Atteint}\\
+Améliorer la calibration probabiliste &
+Calibration mesurée sur toute la grille dorsale $\times$ tête, Chap. 3 & \textbf{Atteint}\\
+Améliorer la robustesse &
+Protocole OOD, bruit et artéfacts de mesure, Chap. 5 & En cours\\
+Améliorer l'interprétabilité &
+Attribution restreinte et tableau de bord clinicien, Chap. 5 et 7 & À venir\\
+\textbf{Prise en compte des interactions MCV--MNT} (diabète, hypertension, obésité) &
+\textbf{Couverture conditionnelle au groupe de comorbidité, Chap. 5 --- Article 7} &
+\textbf{À venir --- verrou données}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Les quatre sous-objectifs de l'Année 2}
+
+\begin{center}
+\begin{tabular}{L{6.6cm} L{5.4cm} L{2.4cm}}
+\toprule
+\textbf{Sous-objectif Année 2 (CST)} & \textbf{Réalisation} & \textbf{État}\\
+\midrule
+Formalisation mathématique du modèle hybride &
+Elle a pris la forme, plus exigeante, des \emph{conditions d'identifiabilité} du
+Chap. 4 & Partiel, rehaussé\\
+Implémentation dans un cadre expérimental avancé &
+Grille 8 dorsales $\times$ 6 têtes $\times$ 5 graines, protocole partagé --- Article 4 &
+\textbf{Atteint}\\
+Application à des données ECG multi-centriques &
+PTB-XL puis MIMIC-IV & \textbf{Non atteint}\\
+Intégration de l'incertitude dans l'analyse MCV--MNT &
+Chap. 5 --- Article 7 & \textbf{Non atteint}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Les deux objectifs non atteints ont une cause unique, et elle est administrative :
+l'accès aux données accréditées.} Ils ne constituent pas deux retards indépendants mais un
+seul verrou, et ils se lèveront ensemble. Le comité avait d'ailleurs identifié ce risque
+lui-même --- « \emph{l'accès aux données multi-centriques présente un défi à ne pas
+négliger} ». La conséquence opérationnelle est assumée sans détour : \textbf{le dépôt de
+l'accréditation PhysioNet est la première action du calendrier} (§\ref{sec:calendrier}),
+et rien dans le chapitre 5 ne peut avancer avant elle.
+
+\section{La vision en un coup d'œil}
+
+\textbf{Le constat.} Les modèles d'analyse ECG expriment leur confiance par un softmax mal
+calibré, qui reste élevé sur un signal bruité comme sur une pathologie jamais vue. La réponse
+dominante consiste à produire une \emph{distribution sur les distributions} --- sortie de
+Dirichlet, apprentissage évidentiel --- censée séparer l'ignorance du modèle du bruit des
+données.
+
+\textbf{Le problème.} Cette séparation est postulée bien plus souvent qu'elle n'est démontrée.
+Bengs, Hüllermeier \& Waegeman (2022, 2023) établissent que la minimisation de perte ne suffit
+pas à faire d'un apprenant du second ordre un quantificateur épistémique valide ; Meinert et
+al.~(2023) documentent des lacunes analogues en régression évidentielle. \textbf{Cette critique
+porte directement sur le socle des quatre premiers articles de la thèse}, et elle recoupe
+exactement le premier risque signalé par le comité en février 2026.
+
+\textbf{L'idée.} En faire l'objet de la thèse plutôt qu'un angle mort. Deux mouvements
+complémentaires : un mouvement \emph{négatif} --- caractériser les conditions sous lesquelles
+la décomposition du modèle hybride est identifiable, et fournir un diagnostic exécutable ;
+un mouvement \emph{positif} --- adjoindre une garantie de couverture conforme, qui ne suppose
+rien de la correction du modèle et tient donc même quand la décomposition échoue.
+
+\textbf{Le verrou scientifique.} Les résultats d'identifiabilité récents portent sur des
+modèles purement du second ordre. Le cas \textbf{hybride} --- poids bayésiens stochastiques
+\emph{et} tête évidentielle --- superpose deux sources de stochasticité et n'est pas couvert.
+Par ailleurs, aucune articulation n'existe entre ces conditions d'identifiabilité et les
+garanties conformes, ni \emph{a fortiori} leur mise à l'épreuve sur des sous-populations
+cliniquement définies.
+
+\textbf{La thèse défendue.} \emph{Une décomposition de l'incertitude n'a de valeur clinique
+que si l'on sait quand lui faire confiance. La thèse fournit le critère qui le dit, la
+garantie qui prend le relais lorsque le critère n'est pas rempli, la vérification que cette
+garantie tient sur les patients porteurs de comorbidités, et la caractérisation du cas où la
+dichotomie épistémique/aléatoire cesse elle-même d'être suffisante.}
+
+\subsection{Question de recherche}
+
+\begin{quote}
+\textbf{Q0 --- À quelles conditions la décomposition épistémique/aléatoire d'un modèle ECG
+est-elle digne de confiance, que peut-on garantir en son absence, et cette garantie tient-elle
+sur les patients porteurs de comorbidités MCV--MNT ?}
+\end{quote}
+
+\begin{itemize}
+\item \textbf{Q1 (identifiabilité).} Sous quelles conditions la décomposition d'un modèle
+\emph{hybride} bayésien--évidentiel est-elle identifiable, et comment tester empiriquement
+qu'un modèle entraîné les satisfait ? \emph{($\rightarrow$ Chap. 4, Article 6)}
+\hfill \cst{répond à O1}
+\item \textbf{Q2 (garanties).} Quelle fiabilité subsiste quand l'identifiabilité échoue ? Une
+couverture conforme conditionnelle au groupe peut-elle prendre le relais, y compris sur
+signaux hors distribution ? \emph{($\rightarrow$ Chap. 5, Articles 5 et 7)}
+\item \textbf{Q3 (comorbidités MCV--MNT).} \textbf{Les sous-populations porteuses de
+comorbidités --- diabète, hypertension, obésité --- sont-elles précisément celles où la
+décomposition échoue ? La couverture par groupe y rétablit-elle la fiabilité sans rendre le
+modèle si prudent qu'il en perde son utilité clinique ?}
+\emph{($\rightarrow$ Chap. 5, Article 7)} \hfill \cst{objectif déclaré $\cdot$ répond à O2}
+\item \textbf{Q4 (conflit multimodal).} Lorsque deux modalités se contredisent, l'incertitude
+produite relève-t-elle encore de la dichotomie épistémique/aléatoire, ou faut-il un troisième
+terme ? \emph{($\rightarrow$ Chap. 6, Article 8)}
+\end{itemize}
+
+\textbf{Q3 est la question sur laquelle la thèse est inscrite}, et elle porte la double
+exigence du comité : établir que les comorbidités dégradent la fiabilité, \emph{et} que le
+remède proposé ne détruit pas l'utilité clinique en rejetant systématiquement les cas
+comorbides. Q1 lui fournit son critère, Q2 son filet de sécurité, Q4 sa limite.
+
+\subsection{Le fil narratif (l'arc de la thèse)}
+
+\begin{center}
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[node distance=6mm]
+
+\node[bloc=14.2cm, fill=white, draw=black!35, font=\small] (q0)
+  {\textbf{Une incertitude digne de confiance, jusque chez les patients comorbides}
+   --- \emph{une} question, \emph{trois} contributions};
+
+\node[fait=3.8cm, below left=7mm and 8mm of q0.south] (c12)
+  {\textbf{Chap. 1--2}\\ Cadre et modèle\\ hybride \emph{construit}\\[2pt]
+   \scriptsize Articles 1--2 --- \textbf{acceptés}};
+\node[cours=3.8cm, right=17mm of c12] (c3)
+  {\textbf{Chap. 3}\\ Benchmark\\ d'architectures\\[2pt]
+   \scriptsize Articles 3--4 --- 1 soumis};
+
+\node[noyau=3.8cm, below=10mm of c12] (c4)
+  {\textbf{Chap. 4}\\ \textbf{IDENTIFIABILITÉ}\\[2pt] \emph{Le critère}\\
+   \scriptsize quand la décomposition\\ est-elle valide ?\\[2pt]
+   \scriptsize Article 6 --- \textbf{rédigé}};
+\node[noyau=3.8cm, right=17mm of c4] (c5)
+  {\textbf{Chap. 5}\\ \textbf{GARANTIES\\ + COMORBIDITÉS}\\[2pt] \emph{Le filet de sécurité}\\
+   \scriptsize couverture par groupe\\ MCV--MNT\\[2pt]
+   \scriptsize Art. 5 \textbf{soumis} + Art. 7};
+
+\begin{scope}[on background layer]
+  \node[draw=coeurb, dashed, line width=0.7pt, rounded corners=3pt,
+        fit=(c4)(c5), inner sep=7pt] (noyaubox) {};
+\end{scope}
+\node[etiq, right=3mm of noyaubox.east, text width=3.4cm, align=left]
+  {\textbf{Cœur de la thèse}\\ critère + garantie\\ éprouvés en clinique};
+
+\node[noyau=9.3cm, below=10mm of noyaubox.south] (c68)
+  {\textbf{Chap. 6 --- CONFLIT DE MODALITÉS}\\[2pt]
+   \emph{Le point de rupture} --- quand la dichotomie elle-même ne suffit plus\\[2pt]
+   \scriptsize Article 8 --- \textbf{contribution 3} $\cdot$ met le critère du Chap. 4 à l'épreuve};
+
+\node[futur=9.3cm, below=7mm of c68] (c9)
+  {\textbf{Chap. 7} --- Synthèse : ce que la décomposition apporte, à quel prix,
+   et sous quelle interface};
+
+\draw[fleche] (c12) -- (c3);
+\draw[fleche] (c12.south) -- (c4.north);
+\draw[fleche] (c3.south) -- (c5.north);
+\draw[fleche] (c4) -- node[etiq, midway, align=center, fill=white,
+      inner sep=1.5pt, text width=15mm]{si le critère\\ échoue} (c5);
+\draw[fleche] (noyaubox.south) -- (c68.north);
+\draw[fleche] (c68) -- (c9);
+
+\node[below=5mm of c9, font=\scriptsize, align=center, text width=14cm] (leg)
+  {\tikz\node[fait=0pt, text width=0pt, inner sep=3pt]{};~réalisé \quad
+   \tikz\node[cours=0pt, text width=0pt, inner sep=3pt]{};~en cours \quad
+   \tikz\node[futur=0pt, text width=0pt, inner sep=3pt]{};~à venir \quad
+   \tikz\node[noyau=0pt, text width=0pt, inner sep=3pt]{};~contribution nouvelle};
+
+\end{tikzpicture}}
+\end{center}
+
+Les Chapitres 4 et 5 forment un couple : le premier dit \emph{quand} la décomposition est
+fiable, le second \emph{quoi faire} quand elle ne l'est pas --- et le vérifie précisément là
+où le comité attend la thèse, sur les sous-groupes comorbides. Les quatre premiers articles
+ne sont pas des résultats isolés : le Chapitre 4 leur fournit rétroactivement le fondement
+qui leur manquait.
+
+\section{Objectifs de la thèse}
+
+\begin{enumerate}
+\item \textbf{Caractériser.} Établir les conditions d'identifiabilité de la décomposition
+épistémique/aléatoire dans le cas hybride, non couvert par les résultats existants.
+\hfill \cst{O1}
+\item \textbf{Rendre testable.} Transformer ces conditions en un diagnostic exécutable sur un
+modèle entraîné, validé sur données synthétiques à incertitudes contrôlées.
+\item \textbf{Garantir.} Adjoindre une couverture conforme conditionnelle au groupe, valide
+sans hypothèse sur la correction du modèle.
+\item \textbf{Éprouver sur les comorbidités MCV--MNT.} Mesurer la fiabilité par sous-groupe
+clinique --- diabète, hypertension, obésité --- et non en moyenne sur la population.
+\hfill \cst{objectif déclaré}
+\item \textbf{Préserver l'utilité clinique.} Mesurer le taux de report par sous-groupe et
+déclarer un \textbf{plancher d'utilité} : le seuil au-delà duquel la prudence du modèle
+le rend inutilisable pour les patients qu'il devait précisément mieux servir.
+\hfill \cst{O2}
+\item \textbf{Chiffrer le coût.} Rapporter la latence d'inférence, l'empreinte mémoire et le
+nombre de paramètres de chaque mécanisme d'incertitude, et les mettre en regard du gain de
+fiabilité --- condition d'un déploiement en ressources contraintes. \hfill \cst{O4}
+\item \textbf{Restituer aux cliniciens.} Fournir un tableau de bord de visualisation des
+scores d'incertitude, sans étude sur panel d'experts. \hfill \cst{R3}
+\item \textbf{Rendre reproductible.} Fournir une implémentation ouverte, multi-graines et
+multi-jeux-de-données pour chaque article.
+\end{enumerate}
+
+\section{Réponse point par point au rapport du 11 février 2026}
+\label{sec:cst}
+
+\begin{center}
+\begin{tabular}{L{0.7cm} L{5.4cm} L{6.2cm} L{2.3cm}}
+\toprule
+\textbf{\#} & \textbf{Observation du comité} & \textbf{Réponse apportée} & \textbf{État}\\
+\midrule
+O1 & Risque de redondance ou de contradiction entre la composante bayésienne (épistémique)
+et évidentielle (aléatoire) ; un mauvais réglage des hyperparamètres conduirait à une
+mauvaise calibration &
+\textbf{Le risque était réel et il est démontré.} Le diagnostic d'identifiabilité du Chap. 4
+établit que les cinq modèles hybrides publiés échouent le test, par effondrement du postérieur
+($\sigma_q/\sigma_p = 0{,}028$, soit la valeur d'initialisation) ou retour au prior.
+L'observation du comité est devenue une contribution &
+\textbf{Traité} --- Chap. 4\\
+\addlinespace
+O2 & Modèle « trop prudent » chez les patients hypertendus, diabétiques ou obèses :
+rejet systématique des diagnostics réels, perte d'utilité clinique &
+Report borné et mesuré (11,1~\% en distribution, 40,8~\% hors distribution, pour 98,9~\% de
+précision sélective) ; \textbf{extension en cours à une mesure par sous-groupe de
+comorbidité}, assortie d'un plancher d'utilité déclaré &
+En cours --- Chap. 5\\
+\addlinespace
+O3 & Accès aux données multi-centriques ; interopérabilité, autorisations éthiques ;
+le \emph{dataset shift} comme test ultime de robustesse &
+Stratégie en deux temps : PTB-XL (public, immédiat) pour le changement de jeu de données,
+puis MIMIC-IV sous accréditation PhysioNet pour les comorbidités.
+\textbf{Non traité à ce jour --- verrou n\textsuperscript{o}1 de la thèse} &
+\textbf{Non traité}\\
+\addlinespace
+O4 & Complexité du modèle et coûts computationnels limitant le déploiement en
+ressources contraintes &
+Section de coût de l'Article 4 : temps d'entraînement déjà journalisé par configuration,
+latence d'inférence et nombre de paramètres par tête en cours d'instrumentation &
+En cours --- Chap. 3\\
+\addlinespace
+R1 & État de l'art sur les méthodes de prédiction et les erreurs possibles dans le calcul
+de la valeur prédite &
+Article 1, \emph{survey} accepté à ICICT 2026 & \textbf{Traité} --- Chap. 1\\
+\addlinespace
+R2 & Analyser les sources d'erreurs de mesure lors d'un ECG &
+Protocole d'artéfacts du Chap. 5 : bruit de ligne de base, électrodes débranchées, mouvement
+--- appuyé sur le \emph{MIT-BIH Noise Stress Test}. \textbf{Non implémenté à ce jour} &
+\textbf{Non traité}\\
+\addlinespace
+R3 & Interfaces utilisateurs facilitant l'interprétation des scores d'incertitude par
+les cliniciens, jugées indispensables &
+Tableau de bord de visualisation (Chap. 5 et 7). \textbf{La recommandation est dissociée de
+l'étude sur panel d'experts}, seule abandonnée &
+À venir\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Trois points restent ouverts --- O3, R2 et R3 --- et ils sont désignés comme tels
+plutôt que dilués.} O3 conditionne l'axe comorbidités et fait l'objet de la première action
+du calendrier ; R2 est implémentable sans donnée nouvelle et est calé avant le comité de
+décembre ; R3 est un développement logiciel, non une recherche, et se mutualise avec la
+restitution du Chap. 7.
+
+\section{Positionnement scientifique (l'apport, en clair)}
+
+\begin{center}
+\begin{tabular}{L{6.5cm} L{8.4cm}}
+\toprule
+\textbf{Ce qui existe déjà} & \textbf{Ce que la thèse ajoute}\\
+\midrule
+Bayes-by-Backprop (Blundell 2015) et Deep Evidential Learning (Sensoy 2018), littératures
+séparées & Leur combinaison en un modèle unique entraînable de bout en bout, validée sur
+ECG --- Article 2\\
+Critique des apprenants du second ordre : la minimisation de perte ne produit pas un
+quantificateur épistémique valide (Bengs et al. 2022, 2023 ; Meinert et al. 2023) &
+Son extension au cas \textbf{hybride}, où poids stochastiques et tête évidentielle superposent
+deux sources de stochasticité --- \textbf{Chap. 4, contribution nouvelle}\\
+Conditions d'identifiabilité pour classifieurs de Dirichlet (littérature 2026) & Leur passage
+à l'\textbf{opérationnel} : un diagnostic exécutable sur modèle entraîné, question
+explicitement laissée ouverte --- \textbf{Chap. 4}\\
+Prédiction conforme (Romano 2020 ; Angelopoulos \& Bates 2021) ; impossibilité de la
+couverture conditionnelle exacte sans hypothèse (Barber et al. 2021) & Son \textbf{articulation
+aux conditions d'identifiabilité}, et sa mise à l'épreuve sur des sous-groupes
+\textbf{cliniquement définis par les comorbidités} --- \textbf{Chap. 5, contribution nouvelle}\\
+Études ECG traitant les comorbidités comme covariables de performance & Leur traitement comme
+\textbf{sous-groupes de garantie} : non « le modèle est-il moins bon ? » mais « la garantie de
+fiabilité tient-elle encore, et à quel coût en report ? » --- \textbf{Chap. 5}\\
+Évaluation des modèles ECG par exactitude et F1 & Évaluation par la calibration, le rejet
+sélectif, la couverture conditionnelle par sous-groupe et le coût d'inférence ---
+Articles 4, 5 et 7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Honnêteté scientifique assumée}
+
+Cinq limites sont revendiquées comme telles plutôt que masquées.
+
+\textbf{(i) La critique porte sur mes propres travaux.} Les résultats de Bengs et al.~remettent
+en cause la lecture épistémique des sorties évidentielles, donc l'interprétation avancée dans
+mes quatre premiers articles. La thèse le dit explicitement et en fait son point de départ.
+
+\textbf{(ii) Antériorité partielle sur l'identifiabilité.} Des conditions d'identifiabilité ont
+été publiées en 2026 pour les classifieurs du second ordre. La nouveauté revendiquée porte sur
+le cas hybride et sur la mise en {\oe}uvre testable, non sur le résultat d'identifiabilité
+lui-même, qui sera cité comme acquis.
+
+\textbf{(iii) Mono-jeu de données.} Tous les résultats publiés reposent sur MIT-BIH. Toute
+généralisation est suspendue à l'extension PTB-XL, inscrite en priorité~1 du calendrier.
+
+\textbf{(iv) Absence de validation clinique prospective.} L'analyse par comorbidités s'appuiera
+sur MIMIC-IV, cohorte de soins intensifs américains : le biais de sélection est certain et le
+résultat sera présenté comme \textbf{analyse rétrospective}, jamais comme validation clinique.
+Il ne sera pas non plus extrapolé à la population sénégalaise, dont le profil de comorbidités
+diffère.
+
+\textbf{(v) Interface sans validation utilisateur.} Le tableau de bord répond à la
+recommandation du comité sur la restitution clinique, mais il ne sera pas accompagné d'une
+étude d'utilisabilité sur panel de cardiologues : le recrutement et le protocole éthique
+excèdent le temps disponible. L'interface est donc livrée comme \emph{artefact}, non comme
+\emph{résultat validé}.
+
+\section{Plan détaillé de la thèse}
+
+\textbf{État} --- \etat{réalisé} $\cdot$ \etat{en cours} $\cdot$ \etat{à venir}.
+
+\subsection{Chapitre 1 --- L'incertitude en apprentissage profond appliqué à l'ECG --- \etat{réalisé --- Article 1}}
+
+\emph{Répond à : pose le cadre de Q0.} \hfill \cst{R1}
+\begin{itemize}
+\item Signal ECG : morphologie, variabilité inter-patients, artéfacts, classes rares.
+\item \textbf{Sources d'erreur de la chaîne de mesure} : placement des électrodes, impédance
+de contact, dérive de ligne de base, mouvement du patient --- et leur traduction en
+incertitude aléatoire. \hfill \cst{R2}
+\item Familles méthodologiques : inférence variationnelle, MC-dropout, ensembles, évidentiel,
+logique subjective.
+\item Typologie épistémique / aléatoire et portée pour la décision clinique.
+\item Métriques : ECE, NLL, AUROC de détection d'erreur, courbes risque-couverture.
+\end{itemize}
+\textbf{Article 1} --- \emph{From Prediction to Confidence: a Survey} --- \textbf{accepté,
+ICICT 2026}.
+
+\subsection{Chapitre 2 --- Le modèle hybride bayésien-évidentiel --- \etat{réalisé --- Article 2}}
+
+\emph{Construit l'objet dont les Chapitres 4 et 5 interrogeront la validité.}
+\begin{itemize}
+\item Architecture : encodeur convolutif, couches bayésiennes variationnelles, tête de Dirichlet.
+\item Décomposition prédictive : variance totale en composantes épistémique et aléatoire.
+\item Comparaison : softmax, MC-dropout, ensembles, EDL seul, bayésien seul, hybride.
+\end{itemize}
+\textbf{Article 2} --- \emph{Hybrid Bayesian--Evidential Model for Reliable ECG Classification}
+--- \textbf{accepté, CARI 2026}.
+
+\subsection{Chapitre 3 --- Architectures, benchmark et coût --- \etat{en cours --- Articles 3 et 4}}
+
+\emph{Transversal : contrôle que les conclusions ne dépendent pas de l'architecture.}
+\begin{itemize}
+\item Huit dorsales, croisement systématique dorsale $\times$ tête d'incertitude, cinq graines,
+protocole d'entraînement strictement partagé : toute différence observée est attribuable.
+\item Décomposition de variance : la fiabilité dépend-elle davantage de l'architecture ou du
+mécanisme d'incertitude ?
+\item \textbf{Coût de l'incertitude} : latence d'inférence, mémoire et paramètres par tête
+--- une passe pour softmax et évidentiel, trente pour MC-dropout et bayésien, cinq membres
+pour l'ensemble --- mis en regard du gain de fiabilité. \hfill \cst{O4}
+\item Extension à PTB-XL : condition de toute affirmation de généralisation. \hfill \cst{O3}
+\end{itemize}
+\textbf{Article 3} --- \emph{InceptionTime-EDL} --- \textbf{soumis}.\\
+\textbf{Article 4} --- benchmark unifié (fusion ResNet-hybride et \emph{Convolution, Attention,
+or Both?}) --- \textbf{rédigé, en attente de la grille de calcul}.
+
+\subsection{Chapitre 4 --- Identifiabilité de la décomposition --- \etat{rédigé --- contribution nouvelle}}
+
+\emph{Répond à Q1 (premier verrou théorique), et vérifie le risque O1 signalé par le comité.}
+\hfill \cst{O1}
+\begin{itemize}
+\item Reprise du cadre des apprenants du second ordre et de ses limites établies (Bengs et al.).
+\item \textbf{Extension au cas hybride} : conditions sous lesquelles poids stochastiques et
+tête évidentielle produisent une décomposition identifiable, plutôt que deux sources confondues
+--- exactement la redondance dont le comité signalait le risque.
+\item \textbf{Diagnostic exécutable} : procédure testant, sur un modèle entraîné, si les
+conditions sont satisfaites --- le passage à l'opérationnel laissé ouvert par la littérature.
+\item Validation sur données synthétiques où les deux incertitudes sont contrôlées séparément,
+puis application rétrospective aux modèles des Articles 2 et 3.
+\item \textbf{Résultat acquis} : les cinq modèles hybrides publiés échouent le diagnostic, par
+deux mécanismes distincts --- postérieur effondré en masse ponctuelle, ou ramené au prior.
+Cet échec est invisible à l'exactitude, au F1, à l'ECE et à l'AUROC : ce sont les
+\emph{métriques usuelles} qui ne le détectent pas, ce qui justifie un diagnostic dédié.
+\item Rôle de l'ordre $\alpha$ comme \emph{outil} d'analyse de sensibilité, non comme objet
+central.
+\end{itemize}
+\textbf{Article 6} --- \emph{When does the epistemic--aleatoric decomposition hold?
+Identifiability in hybrid Bayesian--evidential models}. \textbf{Rédigé, à soumettre ---
+jalon décisif de la thèse.}
+
+\subsection{Chapitre 5 --- Garanties conformes et fiabilité sur les comorbidités MCV--MNT --- \etat{en cours --- Article 5 soumis}}
+
+\emph{Répond à Q2 et Q3 : le filet de sécurité du Chapitre 4, et sa mise à l'épreuve sur
+l'objectif déclaré de la thèse.} \hfill \cst{objectif déclaré $\cdot$ O2 $\cdot$ O3 $\cdot$ R2 $\cdot$ R3}
+
+\textbf{L'hypothèse centrale de la thèse.} Les comorbidités MCV--MNT --- diabète,
+hypertension, obésité --- modifient la physiologie cardiaque et donc la morphologie du tracé.
+L'hypothèse testée est que \textbf{les sous-groupes comorbides sont précisément ceux où
+l'identifiabilité de la décomposition échoue}, et que la couverture conditionnelle au groupe
+y rétablit une fiabilité garantie là où la décomposition ne peut plus être invoquée.
+
+\begin{itemize}
+\item Prédiction conforme sur sortie évidentielle : ensembles à couverture garantie sans
+hypothèse sur la correction du modèle.
+\item \textbf{Couverture conditionnelle au groupe} : la couverture conditionnelle exacte étant
+impossible sans hypothèse distributionnelle (Barber et al. 2021), la cible atteignable est la
+validité par groupe --- articulée aux conditions du Chapitre 4.
+\item \textbf{Application aux comorbidités} : chaînage \texttt{MIMIC-IV-ECG} au module
+hospitalier (codes CIM-10 du diabète, de l'hypertension et de l'obésité ; analyses HbA1c et
+troponine). Couverture, taille d'ensemble et taux de report rapportés \emph{par sous-groupe}.
+\item \textbf{Plancher d'utilité clinique} : le taux de report est mesuré par sous-groupe et
+confronté à un seuil déclaré à l'avance. Un modèle qui atteint sa couverture en s'abstenant
+sur la majorité des patients comorbides est déclaré \emph{en échec}, non en succès --- c'est
+la réponse directe au risque de sur-prudence signalé par le comité. \hfill \cst{O2}
+\item \textbf{Protocole d'erreurs de mesure et hors distribution} : bruit de ligne de base,
+électrodes débranchées, artéfacts de mouvement (\emph{MIT-BIH Noise Stress Test}), pathologies
+rares ; AUROC et FPR à 95~\% TPR. \hfill \cst{R2}
+\item Règles d'orientation : incertitude épistémique élevée $\rightarrow$ avis spécialisé ;
+incertitude aléatoire élevée $\rightarrow$ réacquisition du tracé.
+\item Analyse d'attribution restreinte : quels segments (QT, ST, onde T) expliquent l'échec de
+l'identifiabilité dans les sous-groupes --- \emph{section, non chapitre autonome}.
+\item \textbf{Tableau de bord clinicien} : restitution visuelle du score d'incertitude, de
+l'ensemble de prédiction et du motif de report. Livré comme artefact logiciel, sans étude
+d'utilisabilité. \hfill \cst{R3}
+\end{itemize}
+\textbf{Article 5} --- \emph{Conformal Evidential Deep Learning for Guaranteed-Coverage ECG
+Triage} --- \textbf{soumis}.\\
+\textbf{Article 7 (visé)} --- \emph{Group-conditional conformal coverage for ECG classification
+under comorbidity shift}. Théorie et validation MIMIC-IV réunies. \textbf{Article portant
+l'objectif déclaré de la thèse.}
+
+\subsection{Chapitre 6 --- Multimodalité et conflit de modalités --- \etat{à venir --- contribution nouvelle}}
+
+\emph{Répond à Q4 : le banc d'essai le plus exigeant du critère du Chapitre 4.}
+
+Lorsqu'un modèle fusionne ECG et compte rendu clinique, les deux sources peuvent se
+\textbf{contredire} : le tracé oriente vers une classe, le texte vers une autre. L'incertitude
+qui en résulte n'est ni épistémique --- le modèle ne manque pas de données --- ni aléatoire ---
+aucune source n'est individuellement bruitée. \textbf{Elle échappe à la dichotomie que la thèse
+interroge}, et constitue donc son cas limite le plus instructif. Le cas est d'autant plus
+pertinent que le contexte clinique d'un patient comorbide est précisément ce que porte le
+compte rendu.
+
+\begin{itemize}
+\item Encodage ECG (convolutif) et texte clinique (Transformer), fusion par attention croisée,
+sortie évidentielle commune.
+\item \textbf{Caractérisation du conflit inter-modalités} comme troisième composante
+d'incertitude, distincte des deux premières ; lien avec les mesures de conflit de la logique
+subjective et de la théorie de Dempster--Shafer (déjà cartographiées à l'Article 1).
+\item \textbf{Test du critère du Chapitre 4} : l'identifiabilité résiste-t-elle à l'ajout d'une
+modalité ? La théorie prédit une baisse de l'incertitude épistémique lorsque le contexte
+clinique est apporté --- prédiction falsifiable, et donc testable.
+\item Extension de la couverture conforme au cas multi-sources : que garantir quand les
+modalités divergent ?
+\item Données : \texttt{MIMIC-IV-ECG} chaîné à \texttt{MIMIC-IV-Note}.
+\end{itemize}
+\textbf{Article 8 (visé)} --- \emph{Modality conflict as a third uncertainty component in
+multimodal ECG models}.
+
+\textbf{Repli assumé.} Ce chapitre est le plus ambitieux et il est placé en dernier. Si le
+calendrier dérape, c'est celui qui saute : la thèse reste défendable sur les chapitres 4 et 5,
+qui portent à eux seuls le critère, la garantie et l'objectif déclaré.
+
+\subsection{Chapitre 7 --- Synthèse et perspectives --- \etat{à venir}}
+
+\begin{itemize}
+\item Bilan : ce que la décomposition apporte, à quelles conditions, à quel coût
+computationnel, et sous quelle forme restituée au clinicien --- au travers des trois
+contributions (critère, garantie, conflit).
+\item \textbf{Perspectives non traitées, et assumées comme telles} : validation d'utilisabilité
+sur panel d'experts ; suivi longitudinal par modèle temporel ; apprentissage fédéré
+multi-centrique ; cohorte sénégalaise, dont le profil de comorbidités MCV--MNT diffère de
+celui de MIMIC-IV et constitue le prolongement naturel de ce travail.
+\end{itemize}
+
+\section{Articles scientifiques}
+
+\begin{center}
+\begin{tabular}{L{1.8cm} L{4.9cm} L{5.3cm} L{2.5cm}}
+\toprule
+\textbf{Article} & \textbf{Titre} & \textbf{Rôle dans la thèse} & \textbf{État}\\
+\midrule
+\textbf{Article 1} & \emph{From Prediction to Confidence: a Survey} & Cadre et taxonomie
+(Chap. 1) & \textbf{Accepté}\\
+\textbf{Article 2} & \emph{Hybrid Bayesian--Evidential Model} & Construit l'objet (Chap. 2) &
+\textbf{Accepté}\\
+\textbf{Article 3} & \emph{InceptionTime-EDL} & Contrôle d'architecture (Chap. 3) &
+\textbf{Soumis}\\
+\textbf{Article 4} & Benchmark unifié dorsales $\times$ incertitude, et coût & Généralisation
+et coût (Chap. 3) & Rédigé --- en attente de la grille\\
+\textbf{Article 5} & \emph{Conformal Evidential Deep Learning} & Garantie de couverture
+(Chap. 5) & \textbf{Soumis}\\
+\textbf{Article 6} & Identifiabilité en modèle hybride & \textbf{Fondement théorique}
+(Chap. 4) & \textbf{Rédigé --- à soumettre}\\
+\textbf{Article 7} \emph{(visé)} & Couverture par groupe et comorbidités MCV--MNT &
+\textbf{Objectif déclaré de la thèse} (Chap. 5) & À venir --- \textbf{priorité 1}\\
+\textbf{Article 8} \emph{(visé)} & Conflit de modalités & \textbf{Point de rupture de la
+dichotomie} (Chap. 6) & À venir\\
+\midrule
+\emph{Hors axe} & \emph{Variational Autoencoders with Rényi Divergence} & Travail de première
+année, présenté au CST ; hors du périmètre resserré & Soumis, Doctoriales UCAD\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Huit articles dans l'axe, dont deux acceptés, deux soumis et deux rédigés.} Deux
+restent à produire, et \emph{chacun porte une contribution nouvelle} : aucun effort résiduel
+n'est consacré à de l'empirique qui n'ajouterait rien. L'exigence quantitative de publication
+étant en bonne voie, ces deux articles ne servent pas à gonfler le dossier mais à répondre à
+l'objectif déclaré --- et à consolider rétroactivement les travaux antérieurs.
+
+\emph{Sur le manuscrit Rényi.} Présenté au comité de février 2026 comme production soumise, il
+relève de la régularisation latente en auto-encodeur variationnel et non de l'axe incertitude
+ECG. Il est \textbf{maintenu au dossier de publications} mais \textbf{sorti du périmètre du
+manuscrit de thèse}, où la divergence de Rényi ne subsiste que comme outil d'analyse de
+sensibilité au Chapitre 4. Ce choix est explicité ici plutôt que laissé à la déduction.
+
+\emph{Périmètre assumé.} Le seul renoncement est l'\textbf{étude d'utilisabilité sur panel de
+cardiologues} : elle exige un recrutement et un protocole éthique hors du temps disponible.
+L'interface elle-même, jugée indispensable par le comité, est \textbf{maintenue}. La
+multimodalité est également maintenue et rehaussée : elle n'est plus un démonstrateur
+applicatif mais le cas limite qui met le critère du Chapitre 4 à l'épreuve la plus dure.
+
+\section{Jeux de données}
+
+\begin{center}
+\begin{tabular}{L{2.9cm} L{4.5cm} L{3.5cm} L{3.4cm}}
+\toprule
+\textbf{Domaine} & \textbf{Jeu de données} & \textbf{Format} & \textbf{Statut}\\
+\midrule
+Arythmie (battement) & MIT-BIH (PhysioNet) & Signal 360~Hz & Utilisé\\
+Diagnostic 12 dérivations & PTB-XL & Signal 100/500~Hz & \textbf{À venir --- priorité 1}\\
+Artéfacts de mesure & MIT-BIH Noise Stress Test & Signal bruité & À venir --- \cst{R2}\\
+Synthétique & Incertitudes contrôlées séparément & Simulation & Utilisé --- Chap. 4\\
+\textbf{Comorbidités MCV--MNT} & MIMIC-IV-ECG + module hospitalier & Signal + CIM-10 + biologie
+& \textbf{À venir --- accréditation}\\
+Texte clinique & MIMIC-IV-Note & Comptes rendus & À venir --- Chap. 6\\
+Cohorte locale & Données sénégalaises & Signal + dossier & Perspective\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le jeu synthétique à incertitudes contrôlées est le seul dispositif permettant de vérifier une
+condition d'identifiabilité, puisqu'il donne accès à la vérité terrain des deux incertitudes.
+\textbf{L'accréditation PhysioNet conditionne à elle seule les chapitres 5 et 6} : elle est
+donc traitée comme une dépendance critique du calendrier, et non comme une formalité.
+
+\section{Calendrier et jalons vers le comité de décembre 2026}
+\label{sec:calendrier}
+
+\begin{center}
+\begin{tabular}{L{2.2cm} L{7.4cm} L{5.4cm}}
+\toprule
+\textbf{Échéance} & \textbf{Chantier} & \textbf{Livrable vérifiable}\\
+\midrule
+Immédiat & \textbf{Dépôt de l'accréditation PhysioNet} (CITI) --- dépendance critique des
+Chap. 5 et 6 & Dossier déposé\\
+Août 2026 & Soumission de l'Article 6 (identifiabilité) & Article soumis\\
+Août--Sept. 2026 & Grille de calcul de l'Article 4, coût d'inférence inclus & Tables complètes,
+Article 4 soumis\\
+Sept.--Oct. 2026 & Intégration de PTB-XL & Premier résultat multi-jeux \cst{O3}\\
+Oct. 2026 & Protocole d'artéfacts de mesure & Réponse à \cst{R2} implémentée\\
+Oct.--Nov. 2026 & Couverture conforme conditionnelle au groupe, validée sur MIT-BIH avant
+l'arrivée des comorbidités & Méthode prête, en attente des données\\
+Nov. 2026 & Tableau de bord de restitution & Réponse à \cst{R3} livrée\\
+\textbf{Déc. 2026} & \textbf{Comité de suivi --- pré-soutenance} & \textbf{7 points du CST
+adressés, 4 articles en circulation}\\
+2027 & Article 7 --- comorbidités MCV--MNT sur MIMIC-IV & Objectif déclaré atteint\\
+2027--2028 & Article 8 --- conflit de modalités & Contribution 3\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Principe de séquencement.} Les tâches administratives et les calculs longs sont
+engagés en premier parce qu'ils progressent sans mobiliser le doctorant. La méthode de
+couverture par groupe est développée et validée sur MIT-BIH \emph{avant} l'obtention des
+données de comorbidité : le jour où l'accréditation aboutit, seule la définition des groupes
+change, et l'axe déclaré de la thèse ne perd aucun mois supplémentaire.
+
+\section{Bibliographie initiale}
+
+\begin{itemize}
+\item Blundell et al. (2015) --- \emph{Weight Uncertainty in Neural Networks}.
+\item Gal \& Ghahramani (2016) --- \emph{Dropout as a Bayesian Approximation}.
+\item Kendall \& Gal (2017) --- \emph{What Uncertainties Do We Need in Bayesian Deep Learning?}
+\item Guo et al. (2017) --- \emph{On Calibration of Modern Neural Networks}.
+\item Sensoy et al. (2018) --- \emph{Evidential Deep Learning to Quantify Classification Uncertainty}.
+\item Depeweg et al. (2018) --- \emph{Decomposition of Uncertainty in Bayesian Deep Learning}.
+\item Hüllermeier \& Waegeman (2021) --- \emph{Aleatoric and Epistemic Uncertainty in Machine Learning}.
+\item \textbf{Bengs, Hüllermeier \& Waegeman (2022)} --- \emph{Pitfalls of Epistemic Uncertainty
+Quantification through Loss Minimisation}, NeurIPS 35. \emph{(arXiv:2203.06102)}
+\item \textbf{Bengs, Hüllermeier \& Waegeman (2023)} --- \emph{On Second-Order Scoring Rules for
+Epistemic Uncertainty Quantification}, ICML 40, p.~2078--2091. \emph{(arXiv:2301.12736)}
+\item \textbf{Meinert, Gawlikowski \& Lavin (2023)} --- \emph{The Unreasonable Effectiveness of
+Deep Evidential Regression}, AAAI 37(8), p.~9134--9142.
+\item \textbf{Barber, Candès, Ramdas \& Tibshirani (2021)} --- \emph{The Limits of
+Distribution-Free Conditional Predictive Inference}, Information and Inference 10(2),
+p.~455--482.
+\item Romano, Sesia \& Candès (2020) --- \emph{Classification with Valid and Adaptive Coverage} (APS).
+\item Angelopoulos \& Bates (2021) --- \emph{A Gentle Introduction to Conformal Prediction}.
+\item Wagner et al. (2020) --- \emph{PTB-XL, a Large Publicly Available ECG Dataset}.
+\item Moody \& Mark (2001) --- \emph{The Impact of the MIT-BIH Arrhythmia Database}.
+\item Moody, Muldrow \& Mark (1984) --- \emph{A Noise Stress Test for Arrhythmia Detectors}.
+\item Gow et al. (2023) --- \emph{MIMIC-IV-ECG: Diagnostic Electrocardiogram Matched Subset}.
+\item Ismail Fawaz et al. (2020) --- \emph{InceptionTime}.
+\item Sy, Ngom \& Cherif Ndiaye (2026) --- \emph{From Prediction to Confidence: a Survey} (Article 1).
+\end{itemize}
+
+\emph{À compléter :} littérature 2026 sur la calibration épistémique en classification du
+second ordre (conditions d'identifiabilité), à intégrer après lecture critique ; littérature
+épidémiologique sur l'expression électrocardiographique des comorbidités MCV--MNT, nécessaire
+à la définition clinique des sous-groupes du Chapitre 5.
+
+\end{document}

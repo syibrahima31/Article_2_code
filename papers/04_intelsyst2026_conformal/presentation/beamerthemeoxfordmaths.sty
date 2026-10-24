@@ -1,0 +1,63 @@
+% ---------------------------------------------------------------------------
+% Remplacement LOCAL et minimal du thème « oxfordmaths ».
+% Le vrai thème n'est distribué qu'avec le modèle Overleaf « Oxford Mathematical
+% Institute Beamer Presentation ». Ce fichier sert uniquement à compiler en local :
+% même interface (\usetheme{oxfordmaths}, titre court, date courte), mise en page
+% sobre, AUCUN logo ni élément d'identité de l'Université d'Oxford.
+% Sur Overleaf, dans le projet issu du modèle, NE PAS téléverser ce fichier :
+% le thème d'origine sera utilisé.
+% ---------------------------------------------------------------------------
+\mode<presentation>
+
+\definecolor{omNavy}{RGB}{0,33,71}
+\definecolor{omMute}{RGB}{105,112,124}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=black!88,bg=white}
+\setbeamercolor{structure}{fg=omNavy}
+\setbeamercolor{frametitle}{fg=omNavy}
+\setbeamercolor{framesubtitle}{fg=omMute}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{footline}{fg=white,bg=omNavy}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\normalsize}
+\setbeamerfont{footline}{size=\tiny}
+
+\setbeamertemplate{frametitle}{%
+  \vskip1.8ex
+  \begin{beamercolorbox}[wd=\paperwidth,leftskip=0.6cm,rightskip=0.6cm]{frametitle}
+    \usebeamerfont{frametitle}\insertframetitle\par
+    \ifx\insertframesubtitle\@empty\else
+      {\usebeamerfont{framesubtitle}\usebeamercolor[fg]{framesubtitle}\insertframesubtitle\par}%
+    \fi
+  \end{beamercolorbox}%
+  \vskip0.4ex
+}
+
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=2.6ex,dp=1.1ex,leftskip=0.6cm,rightskip=0.6cm]{footline}
+    \usebeamerfont{footline}%
+    \insertshortauthor\hfill\insertshorttitle\hfill\insertshortdate\hspace{1.2em}\insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}%
+}
+
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[omNavy] (current page.south west) rectangle (current page.north east);
+  \end{tikzpicture}%
+  \vfill
+  \begin{beamercolorbox}[wd=\textwidth,leftskip=0.2cm]{title}
+    {\usebeamerfont{title}\LARGE\bfseries\inserttitle\par}
+    \ifx\insertsubtitle\@empty\else\vskip1.2ex{\large\color{white!80}\insertsubtitle\par}\fi
+    \vskip3.5ex
+    {\normalsize\insertauthor\par}
+    \vskip1.2ex
+    {\footnotesize\color{white!80}\insertinstitute\par}
+    \vskip2.5ex
+    {\small\color{white!90}\insertdate\par}
+  \end{beamercolorbox}
+  \vfill
+}
+
+\mode<all>

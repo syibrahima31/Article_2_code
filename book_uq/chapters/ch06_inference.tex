@@ -1,0 +1,529 @@
+\chapter{Inférence statistique : maximum de vraisemblance, MAP et Bayes}
+\label{chap:inference}
+\index{vraisemblance}\index{maximum de vraisemblance}\index{MAP}\index{inférence bayésienne}
+\index{a priori conjugué}\index{Dirichlet!conjugaison}
+
+\intuition{Les chapitres précédents allaient du modèle vers les données : étant
+donné une loi, que peut-on prédire ? L'inférence statistique parcourt le chemin
+\emph{inverse} : étant donné des données, quelle loi les a produites ? Trois
+réponses structurent tout l'apprentissage : le \emph{maximum de vraisemblance}
+(un point qui explique le mieux les données), le \emph{maximum a posteriori}
+(le même, régularisé par une croyance préalable), et l'\emph{inférence
+bayésienne} complète (une \emph{distribution} sur les modèles, source même de
+l'incertitude épistémique). La conjugaison Dirichlet--catégorielle établie ici
+est le squelette mathématique de l'\emph{Evidential Deep Learning}
+(\autoref{part:edl}).}
+
+\section{Intuition et motivation}
+\label{sec:inference:intuition}
+
+Entraîner un modèle, c'est estimer ses paramètres $\vtheta$ à partir d'un jeu
+$\data=\{x_1,\dots,x_n\}$. Le maximum de vraisemblance répond « prends le
+$\vtheta$ qui rend les données les plus probables ». Mais avec peu de données,
+ce point est instable et trop confiant. L'approche bayésienne ne renvoie pas un
+point mais toute une \emph{distribution a posteriori} $p(\vtheta\given\data)$ :
+sa dispersion \emph{est} l'incertitude épistémique du
+\autoref{chap:entropie_information}. Ce chapitre relie ces trois niveaux et
+montre que MLE et MAP en sont des résumés ponctuels.
+
+\idee{Régulariser un réseau (\emph{weight decay} $L^2$) n'est pas un bricolage :
+c'est exactement placer un a priori gaussien sur les poids et calculer le MAP.
+Comprendre l'inférence bayésienne, c'est comprendre \emph{pourquoi} nos
+recettes d'entraînement fonctionnent.}
+
+\section{Un exemple concret}
+\label{sec:inference:exemple}
+
+On observe $n$ patients, dont $s$ malades, et l'on veut estimer la prévalence
+$\theta=\prob(\text{malade})$. Le MLE répond $\hat\theta=s/n$. Mais si $n=3$ et
+$s=0$, faut-il conclure $\hat\theta=0$ (« la maladie n'existe pas ») ? Un a
+priori raisonnable l'évite : la \emph{règle de succession} de Laplace donnera
+$\hat\theta=(0+1)/(3+2)=1/5$, bien plus prudente. Tout le chapitre formalise et
+généralise cet exemple.
+
+\section{Repères historiques}
+\label{sec:inference:histoire}
+
+Le maximum de vraisemblance est systématisé par Fisher (1922), qui introduit
+aussi l'\emph{information} qui porte son nom. L'approche inverse remonte à Bayes
+(1763) et Laplace, longtemps marginalisée puis réhabilitée au
+XX\textsuperscript{e} siècle (Jeffreys, de Finetti, Savage). L'apprentissage
+profond moderne hérite des deux traditions : entraînement par maximum de
+vraisemblance pénalisé (MAP), et quantification d'incertitude bayésienne
+(\autoref{part:bayes}).
+
+\section{Modèle statistique et vraisemblance}
+\label{sec:inference:vraisemblance}
+
+\begin{definition}[Modèle statistique, vraisemblance]
+\label{def:inference:vraisemblance}
+Un \emph{modèle paramétrique} est une famille de lois
+$\{p(\cdot\given\vtheta):\vtheta\in\Theta\}$. Pour des données
+$\data=\{x_1,\dots,x_n\}$ supposées \iid, la \emph{vraisemblance} est la
+fonction de $\vtheta$
+\begin{equation}
+  L(\vtheta)=p(\data\given\vtheta)=\prod_{i=1}^n p(x_i\given\vtheta),
+  \label{eq:inference:vraisemblance}
+\end{equation}
+et la \emph{log-vraisemblance} est $\ell(\vtheta)=\log L(\vtheta)=\sum_{i=1}^n
+\log p(x_i\given\vtheta)$.
+\end{definition}
+
+\attention{La vraisemblance $L(\vtheta)$ est une fonction de $\vtheta$ (données
+fixées), \emph{pas} une densité en $\vtheta$ : son intégrale sur $\Theta$ ne
+vaut pas $1$ en général. La confondre avec une probabilité sur $\vtheta$ est
+l'erreur que l'inférence bayésienne corrige en introduisant un a priori.}
+
+\section{Maximum de vraisemblance (MLE)}
+\label{sec:inference:mle}
+
+\begin{definition}[Estimateur du maximum de vraisemblance]
+\label{def:inference:mle}
+\begin{equation}
+  \htheta_{\text{MLE}}=\argmax_{\vtheta\in\Theta}\ L(\vtheta)
+  =\argmax_{\vtheta\in\Theta}\ \ell(\vtheta).
+  \label{eq:inference:mle}
+\end{equation}
+(Le logarithme, strictement croissant, ne change pas l'argmax mais transforme le
+produit en somme, plus stable numériquement.)
+\end{definition}
+
+\begin{exemple}[MLE de Bernoulli]
+\label{ex:inference:mlebernoulli}
+Pour $x_i\in\{0,1\}$ \iid{} $\Bern(\theta)$, $s=\sum_i x_i$ succès :
+$\ell(\theta)=s\log\theta+(n-s)\log(1-\theta)$. En annulant la dérivée
+$\ell'(\theta)=\frac s\theta-\frac{n-s}{1-\theta}=0$, on trouve
+$\htheta_{\text{MLE}}=s/n$, la fréquence empirique. La dérivée seconde est
+négative : c'est bien un maximum.
+\end{exemple}
+
+\begin{exemple}[MLE gaussien]
+\label{ex:inference:mlegauss}
+Pour $x_i\sim\Normal(\mu,\sigma^2)$ \iid, on obtient $\hat\mu=\bar x$ (moyenne
+empirique) et $\hat\sigma^2=\frac1n\sum_i(x_i-\bar x)^2$ (variance empirique
+\emph{biaisée}, diviseur $n$ et non $n-1$ : cf.\
+\autoref{exo:esperance_variance:3}).
+\end{exemple}
+
+\begin{exemple}[MLE catégoriel]
+\label{ex:inference:mlecat}
+Pour $x_i\in\{1,\dots,K\}$ \iid{} $\Cat(\vp)$ avec comptages $n_k=\#\{i:x_i=k\}$,
+la maximisation de $\sum_k n_k\log p_k$ sous la contrainte $\sum_k p_k=1$
+(multiplicateur de Lagrange) donne $\hat p_k=n_k/n$. C'est la cible que le
+softmax cherche à reproduire (\autoref{chap:softmax_crossentropy}).
+\end{exemple}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.72\linewidth,height=4.5cm,axis lines=left,
+  domain=0.01:0.99,samples=100,xlabel={$\theta$},
+  ylabel={$\ell(\theta)$ (à constante près)},
+  ticklabel style={font=\scriptsize},ytick=\empty]
+\addplot[blue!60!black,thick]{7*ln(x)+3*ln(1-x)};
+\draw[dashed] (axis cs:0.7,-30)--(axis cs:0.7,{7*ln(0.7)+3*ln(0.3)});
+\node[font=\scriptsize] at (axis cs:0.7,-2.0)
+  {$\htheta_{\text{MLE}}=0{,}7$};
+\end{axis}
+\end{tikzpicture}
+\caption{Log-vraisemblance de Bernoulli pour $n=10$, $s=7$ succès. Le maximum est
+atteint en $\htheta_{\text{MLE}}=s/n=0{,}7$ ; la \emph{courbure} au sommet
+(information de Fisher) gouverne la précision de l'estimation.}
+\label{fig:inference:vraisemblance}
+\end{figure}
+
+\subsection{Propriétés asymptotiques et information de Fisher}
+\label{sec:inference:fisher}
+
+\begin{definition}[Information de Fisher]
+\label{def:inference:fisher}
+$\mathcal{I}(\theta)=\E_\theta\bigl[(\partial_\theta\log
+p(X\given\theta))^2\bigr]=-\E_\theta\bigl[\partial_\theta^2\log
+p(X\given\theta)\bigr]$ mesure la courbure attendue de la log-vraisemblance,
+donc la quantité d'information qu'une observation apporte sur $\theta$.
+\end{definition}
+
+\begin{theoreme}[Propriétés du MLE]
+\label{thm:inference:mleprop}
+Sous des conditions de régularité, l'estimateur du maximum de vraisemblance est
+\emph{consistant} ($\htheta_{\text{MLE}}\to\theta^\star$ en probabilité),
+\emph{asymptotiquement normal},
+$\sqrt n(\htheta_{\text{MLE}}-\theta^\star)\xrightarrow{d}
+\Normal(0,\mathcal{I}(\theta^\star)^{-1})$, et \emph{asymptotiquement efficace}
+(il atteint la borne de Cramér--Rao $\Var(\htheta)\ge1/(n\mathcal{I})$).
+\end{theoreme}
+
+\noindent
+La consistance se relie au \autoref{chap:divergences} : maximiser la
+vraisemblance équivaut à minimiser $\KL{p_{\text{data}}}{p_{\vtheta}}$
+(\autoref{prop:divergences:mle}), nulle au vrai paramètre. La preuve complète
+figure en \autoref{app:proofs}.
+
+\section{Maximum a posteriori (MAP) et régularisation}
+\label{sec:inference:map}
+
+Le MLE ignore toute connaissance préalable et surajuste sur peu de données. On
+introduit un a priori $p(\vtheta)$ et l'on combine par le théorème de Bayes
+(\autoref{thm:probabilites:bayes}).
+
+\begin{definition}[Estimateur MAP]
+\label{def:inference:map}
+\begin{equation}
+  \htheta_{\text{MAP}}=\argmax_{\vtheta}\ p(\vtheta\given\data)
+  =\argmax_{\vtheta}\ \bigl[\,\ell(\vtheta)+\log p(\vtheta)\,\bigr],
+  \label{eq:inference:map}
+\end{equation}
+car $p(\vtheta\given\data)\propto p(\data\given\vtheta)\,p(\vtheta)$ et le
+dénominateur de Bayes ne dépend pas de $\vtheta$.
+\end{definition}
+
+\begin{proposition}[La régularisation est un a priori]
+\label{prop:inference:reg}
+Maximiser $\ell(\vtheta)+\log p(\vtheta)$ avec :
+\begin{itemize}[leftmargin=1.6em,nosep]
+  \item un a priori gaussien $p(\vtheta)=\Normal(0,\tau^2 I)$ équivaut à une
+  pénalité $L^2$ (\emph{weight decay}) : $\log p(\vtheta)=-\frac1{2\tau^2}
+  \|\vtheta\|_2^2+\text{cste}$ ;
+  \item un a priori de Laplace équivaut à une pénalité $L^1$ (parcimonie).
+\end{itemize}
+\end{proposition}
+
+\begin{proof}
+Pour l'a priori gaussien, $\log p(\vtheta)=-\frac{1}{2\tau^2}\sum_j\theta_j^2+
+\text{cste}$. Maximiser $\ell(\vtheta)-\frac{1}{2\tau^2}\|\vtheta\|_2^2$ est
+exactement le problème régularisé $L^2$ de constante $\lambda=1/\tau^2$. Pour
+Laplace, $p(\vtheta)\propto e^{-\|\vtheta\|_1/b}$ donne la pénalité $L^1$.
+\end{proof}
+
+\idee{Plus l'a priori est large ($\tau\to\infty$, $\lambda\to0$), plus le MAP se
+rapproche du MLE : sans préjugé, on laisse parler les données. Le MAP reste un
+\emph{point} : il ne capture pas l'incertitude épistémique, seulement un
+estimateur régularisé. Pour l'incertitude, il faut la \emph{distribution}
+complète.}
+
+\section{Inférence bayésienne complète}
+\label{sec:inference:bayes}
+
+\begin{definition}[A posteriori, évidence, prédictive]
+\label{def:inference:posterior}
+Le théorème de Bayes donne la \emph{loi a posteriori}
+\begin{equation}
+  p(\vtheta\given\data)=\frac{p(\data\given\vtheta)\,p(\vtheta)}{p(\data)},
+  \qquad p(\data)=\int_\Theta p(\data\given\vtheta)\,p(\vtheta)\,\mathrm{d}\vtheta,
+  \label{eq:inference:posterior}
+\end{equation}
+où $p(\data)$ est l'\emph{évidence} (vraisemblance marginale). La
+\emph{distribution prédictive a posteriori} pour une nouvelle donnée $x^\star$
+est
+\begin{equation}
+  p(x^\star\given\data)=\int_\Theta p(x^\star\given\vtheta)\,
+  p(\vtheta\given\data)\,\mathrm{d}\vtheta
+  =\E_{\vtheta\given\data}\bigl[p(x^\star\given\vtheta)\bigr].
+  \label{eq:inference:predictive}
+\end{equation}
+\end{definition}
+
+\noindent
+La prédictive \eqref{eq:inference:predictive} est exactement la moyenne sur
+$\vtheta$ qui apparaissait dans la décomposition de l'incertitude
+(\autoref{thm:entropie_information:decomposition}) : l'inférence bayésienne
+\emph{est} la machinerie qui produit l'incertitude épistémique.
+
+\section{A priori conjugués}
+\label{sec:inference:conjugue}
+
+Le calcul de l'intégrale \eqref{eq:inference:posterior} est en général
+intractable. Un cas heureux : lorsque l'a posteriori appartient à la \emph{même
+famille} que l'a priori, on dit l'a priori \emph{conjugué}, et la mise à jour
+est analytique.
+
+\begin{theoreme}[Conjugaison Beta--Bernoulli]
+\label{thm:inference:beta}
+Si l'a priori est $\theta\sim\Betadist(a,b)$ et les données sont $s$ succès sur
+$n$ essais de Bernoulli, alors l'a posteriori est
+\begin{equation}
+  \theta\given\data\ \sim\ \Betadist(a+s,\ b+n-s).
+  \label{eq:inference:beta}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+La densité Beta vérifie $p(\theta)\propto\theta^{a-1}(1-\theta)^{b-1}$ et la
+vraisemblance $p(\data\given\theta)=\theta^{s}(1-\theta)^{n-s}$. Leur produit,
+proportionnel à l'a posteriori, est
+$\theta^{(a+s)-1}(1-\theta)^{(b+n-s)-1}$ : c'est, à normalisation près, la densité
+$\Betadist(a+s,b+n-s)$. L'unicité de la constante de normalisation conclut.
+\end{proof}
+
+\begin{corollaire}[Règle de succession de Laplace]
+\label{cor:inference:laplace}
+Avec l'a priori uniforme $\Betadist(1,1)$, la prédictive du prochain succès est
+$\prob(x^\star=1\given\data)=\E[\theta\given\data]=\frac{s+1}{n+2}$.
+\end{corollaire}
+
+\begin{proof}
+La prédictive \eqref{eq:inference:predictive} pour Bernoulli est l'espérance a
+posteriori de $\theta$. Or l'espérance d'une $\Betadist(\alpha,\beta)$ est
+$\alpha/(\alpha+\beta)$ ; avec l'a posteriori $\Betadist(1+s,1+n-s)$, cela donne
+$(s+1)/(n+2)$. Pour $n=3,s=0$ : $1/5$, comme annoncé à la
+\autoref{sec:inference:exemple}.
+\end{proof}
+
+\begin{theoreme}[Conjugaison Dirichlet--catégorielle]
+\label{thm:inference:dirichlet}
+Si l'a priori est $\vp\sim\Dir(\valpha)$ avec $\valpha=(\alpha_1,\dots,\alpha_K)$
+et les données sont des comptages $\vn=(n_1,\dots,n_K)$ issus de $\Cat(\vp)$,
+alors
+\begin{equation}
+  \vp\given\data\ \sim\ \Dir(\valpha+\vn)=\Dir(\alpha_1+n_1,\dots,\alpha_K+n_K).
+  \label{eq:inference:dirichlet}
+\end{equation}
+La prédictive de la classe $k$ est
+$\prob(x^\star=k\given\data)=\dfrac{\alpha_k+n_k}{\sum_j(\alpha_j+n_j)}$.
+\end{theoreme}
+
+\begin{proof}
+La densité de Dirichlet vérifie $p(\vp)\propto\prod_k p_k^{\alpha_k-1}$ et la
+vraisemblance catégorielle $p(\data\given\vp)=\prod_k p_k^{n_k}$. Le produit est
+$\prod_k p_k^{(\alpha_k+n_k)-1}$, soit $\Dir(\valpha+\vn)$. La prédictive est
+l'espérance a posteriori $\E[p_k]=(\alpha_k+n_k)/\sum_j(\alpha_j+n_j)$, propriété
+de la loi de Dirichlet.
+\end{proof}
+
+\idee{Le \autoref{thm:inference:dirichlet} \emph{est} le cœur de l'Evidential
+Deep Learning (\autoref{part:edl}). En EDL, le réseau produit non pas une
+probabilité mais des \emph{pseudo-comptages} $\vn$ (l'« évidence »), et la
+prédiction est l'espérance de la Dirichlet a posteriori
+$\Dir(\valpha+\vn)$ ; la \emph{masse} totale $\alpha_0=\sum_k(\alpha_k+n_k)$
+encode la confiance, et son inverse $K/\alpha_0$ la \emph{vacuité} (incertitude
+épistémique). Tout cela découle de la simple conjugaison établie ici.}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\linewidth,height=5cm,axis lines=left,
+  domain=0.001:0.999,samples=120,xlabel={$\theta$},ylabel={densité a posteriori},
+  ymin=0,legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
+  ticklabel style={font=\scriptsize}]
+\addplot[gray,thick]{1};
+\addlegendentry{a priori $\Betadist(1,1)$}
+\addplot[blue!55!black,thick,dashed]
+  {x^3*(1-x)^2 / 0.0166667};
+\addlegendentry{après $n=5$ ($s=3$)}
+\addplot[red!60!black,thick]
+  {840*x^6*(1-x)^3};
+\addlegendentry{après $n=9$ ($s=6$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Mise à jour bayésienne Beta--Bernoulli. L'a priori uniforme
+$\Betadist(1,1)$ se concentre à mesure que les données arrivent ; la
+\emph{largeur} de l'a posteriori est l'incertitude épistémique, qui décroît avec
+$n$.}
+\label{fig:inference:bayes}
+\end{figure}
+
+\section{Fréquentiste contre bayésien}
+\label{sec:inference:contraste}
+
+\begin{table}[t]
+\centering
+\caption{Deux paradigmes d'inférence. Ils coïncident asymptotiquement (a priori
+« noyé » par les données) mais diffèrent en petit échantillon, là où l'UQ
+importe le plus.}
+\label{tab:inference:contraste}
+\begin{tabular}{lll}
+\toprule
+ & Fréquentiste (MLE) & Bayésien \\
+\midrule
+$\vtheta$ est & fixe, inconnu & variable aléatoire \\
+Résultat & un point $\htheta$ & une loi $p(\vtheta\given\data)$ \\
+Incertitude & via la répétition (IC) & via l'a posteriori \\
+A priori & aucun & explicite $p(\vtheta)$ \\
+Petit $n$ & instable, surconfiant & régularisé par l'a priori \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Algorithme : mise à jour bayésienne séquentielle}
+\label{sec:inference:algo}
+
+La conjugaison rend la mise à jour \emph{incrémentale} : chaque observation
+décale les paramètres de l'a posteriori, sans recalcul global.
+
+\begin{algorithm}[H]
+\caption{Mise à jour séquentielle Dirichlet--catégorielle}
+\label{algo:inference:bayes}
+\KwIn{a priori $\valpha=(\alpha_1,\dots,\alpha_K)$ ; flux d'observations
+$x_1,x_2,\dots$}
+\KwOut{a posteriori courant $\valpha$ et prédictive $\vp$}
+\For{chaque observation $x_t$ (de classe $k$)}{
+  $\alpha_k\leftarrow \alpha_k+1$ \tcp*{une unité d'évidence pour la classe $k$}
+  $\alpha_0\leftarrow \sum_{j}\alpha_j$\;
+  $p_j\leftarrow \alpha_j/\alpha_0$ pour tout $j$ \tcp*{prédictive a posteriori}
+  $u\leftarrow K/\alpha_0$ \tcp*{vacuité = incertitude épistémique}
+}
+\Return $(\valpha,\ \vp,\ u)$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} Chaque observation de classe $k$ ajoute une unité
+au paramètre $\alpha_k$ (ligne~2) : c'est l'accumulation d'\emph{évidence}. La
+prédictive (ligne~4) est la moyenne de la Dirichlet, et la vacuité (ligne~5)
+décroît en $1/\alpha_0$ à mesure que l'évidence s'accumule. On reconnaît, en
+germe, le mécanisme exact de l'EDL.
+
+\section{Implémentation en Python}
+\label{sec:inference:code}
+
+On compare MLE, MAP et prédictive bayésienne sur l'exemple critique $n$ petit.
+
+\begin{lstlisting}[caption={MLE vs MAP vs prédictive bayésienne (Beta--Bernoulli)
+en petit échantillon.},label={lst:inference:bayes}]
+import numpy as np
+
+def estimateurs(s, n, a=1.0, b=1.0):
+    mle  = s / n if n > 0 else float("nan")          # frequence empirique
+    map_ = (a + s - 1) / (a + b + n - 2) if (a+b+n-2)>0 else float("nan")  # mode a posteriori
+    pred = (a + s) / (a + b + n)                     # predictive = E[theta | data]
+    return mle, map_, pred
+
+for s, n in [(0, 3), (7, 10), (300, 1000)]:
+    mle, mp, pred = estimateurs(s, n)
+    print(f"s={s:4d} n={n:5d} | MLE={mle:.3f}  MAP={mp:.3f}  Bayes(pred)={pred:.3f}")
+# Sortie :
+# s=   0 n=    3 | MLE=0.000  MAP=0.000  Bayes(pred)=0.200
+# s=   7 n=   10 | MLE=0.700  MAP=0.700  Bayes(pred)=0.667
+# s= 300 n= 1000 | MLE=0.300  MAP=0.300  Bayes(pred)=0.300
+\end{lstlisting}
+
+\noindent
+Pour $n=3,s=0$, le MLE conclut imprudemment $\theta=0$, tandis que la prédictive
+bayésienne renvoie $0{,}2$ (règle de succession). À mesure que $n$ croît, les
+trois estimateurs convergent : l'a priori est « noyé » par les données, comme le
+prévoit la \autoref{tab:inference:contraste}.
+
+\section{Analyse, limites et variantes}
+\label{sec:inference:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Intractabilité.} Hors cas conjugués, l'a posteriori
+  \eqref{eq:inference:posterior} n'a pas de forme close ; on l'approche par MCMC,
+  inférence variationnelle, Laplace ou ensembles (\autoref{part:bayes}).
+  \item \textbf{Choix de l'a priori.} Un a priori mal spécifié biaise
+  l'inférence ; les a priori \emph{non informatifs} (Jeffreys) et \emph{faiblement
+  informatifs} cherchent la neutralité. En grande dimension, l'a priori a un
+  effet considérable et souvent contre-intuitif.
+  \item \textbf{Du MAP au deep learning.} Entraîner un réseau par descente de
+  gradient sur une perte régularisée \emph{est} un calcul de MAP ; le rendre
+  \emph{bayésien} (distribution sur les poids) est l'objet de la
+  \autoref{part:bayes}, et le rendre \emph{évidentiel} (Dirichlet sur le
+  simplexe) celui de la \autoref{part:edl}.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:inference:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« MAP ou prédictive bayésienne ? »] Le MAP est un point (rapide, mais
+  surconfiant) ; la prédictive intègre sur l'a posteriori et capture
+  l'incertitude épistémique. Pour l'UQ, c'est la prédictive qu'il faut.
+  \item[« Pourquoi le mode MAP diffère-t-il de l'espérance ? »] Pour une loi
+  asymétrique (Beta), mode et moyenne diffèrent ; le MAP prend le sommet, la
+  prédictive la moyenne. En $n=3,s=0$, le mode est $0$ mais la moyenne $1/5$.
+  \item[« La vraisemblance est-elle une probabilité sur $\vtheta$ ? »] Non : sans
+  a priori, $L(\vtheta)$ ne s'intègre pas à $1$. C'est l'a priori qui en fait une
+  densité a posteriori.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+L'inférence statistique estime la loi génératrice à partir des données. Le
+maximum de vraisemblance choisit le paramètre rendant les données les plus
+probables ; il est consistant et asymptotiquement efficace, et équivaut à
+minimiser une divergence KL. Le MAP ajoute un a priori et révèle que la
+régularisation ($L^2$, $L^1$) n'est qu'un a priori (gaussien, Laplace).
+L'inférence bayésienne complète remplace le point par une loi a posteriori,
+source de l'incertitude épistémique, et produit la distribution prédictive. Les
+a priori conjugués (Beta--Bernoulli, Dirichlet--catégorielle) rendent la mise à
+jour analytique ; la conjugaison Dirichlet--catégorielle est le squelette exact
+de l'Evidential Deep Learning.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item MLE $=\argmax\ell$ ; Bernoulli $\Rightarrow s/n$.
+  \item MAP $=$ MLE $+$ a priori ; $L^2\leftrightarrow$ a priori gaussien.
+  \item Bayes renvoie une \emph{loi} $p(\vtheta\given\data)$, pas un point.
+  \item Prédictive $=\E_{\vtheta\given\data}[p(x^\star\given\vtheta)]$ : source de
+  l'incertitude épistémique.
+  \item Dirichlet$+$comptages $\to$ Dirichlet : fondation de l'EDL.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Prendre le MLE en petit échantillon (surconfiance, $\hat\theta=0$).
+  \item Confondre vraisemblance et probabilité a posteriori sur $\vtheta$.
+  \item Confondre mode (MAP) et moyenne (prédictive) d'une loi asymétrique.
+  \item Croire qu'un a priori « non informatif » est sans effet en grande
+  dimension.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:inference:1}
+Dériver le MLE de la moyenne $\mu$ et de la variance $\sigma^2$ d'un échantillon
+gaussien, et vérifier le biais de $\hat\sigma^2$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:inference:2}
+Avec un a priori $\Betadist(2,2)$ et des données $s=8$, $n=10$, donner l'a
+posteriori, le MAP et la prédictive du prochain succès.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:inference:3}
+Montrer que pour la conjugaison Dirichlet--catégorielle, ajouter un a priori
+$\Dir(\valpha)$ revient à un « lissage de Laplace » des comptages, et retrouver
+le lissage additif $+1$ comme cas $\valpha=\mathbf 1$.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:inference:1}.}
+$\ell(\mu,\sigma^2)=-\frac n2\log(2\pi\sigma^2)-\frac1{2\sigma^2}\sum_i(x_i-\mu)^2$.
+$\partial_\mu\ell=0$ donne $\hat\mu=\bar x$ ; $\partial_{\sigma^2}\ell=0$ donne
+$\hat\sigma^2=\frac1n\sum_i(x_i-\bar x)^2$. Par l'\autoref{exo:esperance_variance:3},
+$\E[\hat\sigma^2]=\frac{n-1}{n}\sigma^2<\sigma^2$ : le MLE de la variance est
+biaisé (sous-estimation), corrigé par le diviseur $n-1$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:inference:2}.}
+Par le \autoref{thm:inference:beta}, a posteriori $\Betadist(2+8,2+2)=
+\Betadist(10,4)$. MAP (mode d'une Beta) $=\frac{10-1}{10+4-2}=\frac{9}{12}=0{,}75$.
+Prédictive (moyenne) $=\frac{10}{10+4}=\frac{10}{14}\approx0{,}714$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:inference:3}.}
+La prédictive $\frac{\alpha_k+n_k}{\sum_j(\alpha_j+n_j)}$
+(\autoref{thm:inference:dirichlet}) s'interprète comme la fréquence empirique
+des comptages \emph{augmentés} de $\alpha_k$. Avec $\valpha=\mathbf 1$, on ajoute
+$1$ à chaque comptage : $\frac{n_k+1}{n+K}$, exactement le lissage additif de
+Laplace, qui évite les probabilités nulles pour les classes non observées.
+\hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Quels a priori sur les poids d'un réseau profond sont à la fois
+  calculables et fidèles à l'incertitude réelle ? \emph{Voir}
+  \autoref{part:bayes}.
+  \item L'évidence marginale $p(\data)$ est-elle un critère fiable de sélection
+  de modèle (rasoir d'Occam bayésien) en grande dimension ?
+  \item Comment apprendre l'évidence Dirichlet directement par un réseau sans
+  effondrement vers l'a priori, tout en préservant la détection OOD ?
+  \emph{Voir} \autoref{part:edl}.
+\end{itemize}
+
+\section*{Références}
+Pour le MLE et l'information de Fisher, \citet{murphy2012machine} et
+\citet{bishop2006pattern} ; pour la conjugaison et l'inférence bayésienne, les
+mêmes ouvrages ainsi que les fondements repris aux \autoref{part:bayes}
+et~\ref{part:edl}.

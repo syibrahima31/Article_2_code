@@ -92,7 +92,13 @@ class ManifestECGDataset(Dataset):
     - label: integer class id
     """
 
-    def __init__(self, manifest_path: str | Path, input_length: int) -> None:
+    def __init__(
+        self,
+        manifest_path: str | Path,
+        input_length: int,
+        max_samples: int = 0,
+        seed: int = 0,
+    ) -> None:
         manifest_path = Path(manifest_path)
         if not manifest_path.exists():
             raise FileNotFoundError(f"Manifest not found: {manifest_path}")
@@ -102,6 +108,12 @@ class ManifestECGDataset(Dataset):
         missing = required - set(df.columns)
         if missing:
             raise ValueError(f"Missing columns in {manifest_path}: {sorted(missing)}")
+
+        if 0 < max_samples < len(df):
+            # Class-stratified subsample, for fast pipeline checks only. Every
+            # class keeps at least one segment so that class-weight estimation
+            # and macro-F1 stay defined on the reduced set.
+            df = _stratified_subsample(df, max_samples, seed)
 
         self.signal_paths = [str(p) for p in df["signal_path"].tolist()]
         self.labels = [int(y) for y in df["label"].tolist()]
@@ -123,6 +135,22 @@ class ManifestECGDataset(Dataset):
         x = torch.tensor(signal, dtype=torch.float32)
         y = torch.tensor(self.labels[idx], dtype=torch.long)
         return x, y
+
+
+def _stratified_subsample(df: pd.DataFrame, max_samples: int, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    groups = {label: sub.index.to_numpy() for label, sub in df.groupby("label")}
+    total = len(df)
+
+    keep: list[np.ndarray] = []
+    for label, idx in groups.items():
+        quota = max(1, int(round(max_samples * len(idx) / total)))
+        quota = min(quota, len(idx))
+        keep.append(rng.choice(idx, size=quota, replace=False))
+
+    selected = np.concatenate(keep)
+    rng.shuffle(selected)
+    return df.loc[selected].reset_index(drop=True)
 
 
 def _load_signal(path: Path) -> np.ndarray:
@@ -170,16 +198,18 @@ def _resolve_manifest(root: str, manifest: str) -> Path:
     return Path(root) / p
 
 
-def _build_manifest_loaders(cfg: DataConfig) -> tuple[DataLoader, DataLoader, DataLoader, DataLoader]:
+def _build_manifest_loaders(cfg: DataConfig, seed: int = 0) -> tuple[DataLoader, DataLoader, DataLoader, DataLoader]:
     train_manifest = _resolve_manifest(cfg.manifest_root, cfg.train_manifest)
     val_manifest = _resolve_manifest(cfg.manifest_root, cfg.val_manifest)
     test_manifest = _resolve_manifest(cfg.manifest_root, cfg.test_manifest)
     ood_manifest = _resolve_manifest(cfg.manifest_root, cfg.ood_manifest)
 
-    train_ds = ManifestECGDataset(train_manifest, cfg.input_length)
-    val_ds = ManifestECGDataset(val_manifest, cfg.input_length)
-    test_ds = ManifestECGDataset(test_manifest, cfg.input_length)
-    ood_ds = ManifestECGDataset(ood_manifest, cfg.input_length)
+    # *_samples = 0 (the default) keeps the full split; a positive value
+    # subsamples it, which is only meant for fast pipeline checks.
+    train_ds = ManifestECGDataset(train_manifest, cfg.input_length, cfg.train_samples, seed)
+    val_ds = ManifestECGDataset(val_manifest, cfg.input_length, cfg.val_samples, seed + 1)
+    test_ds = ManifestECGDataset(test_manifest, cfg.input_length, cfg.test_samples, seed + 2)
+    ood_ds = ManifestECGDataset(ood_manifest, cfg.input_length, cfg.ood_samples, seed + 3)
 
     train_loader = DataLoader(train_ds, batch_size=cfg.batch_size, shuffle=True)
     val_loader = DataLoader(val_ds, batch_size=cfg.batch_size, shuffle=False)
@@ -192,5 +222,5 @@ def build_dataloaders(cfg: DataConfig, seed: int) -> tuple[DataLoader, DataLoade
     if cfg.dataset_type == "synthetic":
         return _build_synthetic_loaders(cfg, seed)
     if cfg.dataset_type == "manifest":
-        return _build_manifest_loaders(cfg)
+        return _build_manifest_loaders(cfg, seed)
     raise ValueError("dataset_type must be 'synthetic' or 'manifest'")

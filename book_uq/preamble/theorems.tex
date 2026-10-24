@@ -1,0 +1,74 @@
+% ======================================================================
+%  Environnements de type théorème (amsthm) + boîtes pédagogiques.
+%  Numérotation par chapitre.
+% ======================================================================
+
+% --- Style « théorème » (titre gras, corps italique) ---
+\theoremstyle{plain}
+\newtheorem{theoreme}{Théorème}[chapter]
+\newtheorem{lemme}[theoreme]{Lemme}
+\newtheorem{proposition}[theoreme]{Proposition}
+\newtheorem{corollaire}[theoreme]{Corollaire}
+
+% --- Style « définition » (titre gras, corps droit) ---
+\theoremstyle{definition}
+\newtheorem{definition}[theoreme]{Définition}
+\newtheorem{exemple}[theoreme]{Exemple}
+\newtheorem{hypothese}[theoreme]{Hypothèse}
+\newtheorem{propriete}[theoreme]{Propriété}
+\newtheorem{exercice}{Exercice}[chapter]
+
+% --- Style « remarque » ---
+\theoremstyle{remark}
+\newtheorem{remarque}[theoreme]{Remarque}
+\newtheorem*{notation}{Notation}
+
+% --- Renommer l'environnement de preuve en français ---
+\renewcommand{\proofname}{Démonstration}
+
+% --- cleveref : noms français pour nos environnements ---
+\crefname{theoreme}{théorème}{théorèmes}
+\Crefname{theoreme}{Théorème}{Théorèmes}
+\crefname{lemme}{lemme}{lemmes}
+\Crefname{lemme}{Lemme}{Lemmes}
+\crefname{proposition}{proposition}{propositions}
+\Crefname{proposition}{Proposition}{Propositions}
+\crefname{corollaire}{corollaire}{corollaires}
+\Crefname{corollaire}{Corollaire}{Corollaires}
+\crefname{definition}{définition}{définitions}
+\Crefname{definition}{Définition}{Définitions}
+\crefname{exemple}{exemple}{exemples}
+\Crefname{exemple}{Exemple}{Exemples}
+\crefname{exercice}{exercice}{exercices}
+\Crefname{exercice}{Exercice}{Exercices}
+\crefname{algocf}{algorithme}{algorithmes}
+\Crefname{algocf}{Algorithme}{Algorithmes}
+
+% ======================================================================
+%  Boîtes pédagogiques (mdframed) : intuition, attention, idée-clé.
+% ======================================================================
+\newmdenv[
+  linecolor=blue!55!black, linewidth=0.8pt,
+  backgroundcolor=blue!4, roundcorner=4pt,
+  innertopmargin=6pt, innerbottommargin=6pt,
+  skipabove=8pt, skipbelow=8pt
+]{intuitionbox}
+
+\newmdenv[
+  linecolor=red!60!black, linewidth=0.8pt,
+  backgroundcolor=red!4, roundcorner=4pt,
+  innertopmargin=6pt, innerbottommargin=6pt,
+  skipabove=8pt, skipbelow=8pt
+]{attentionbox}
+
+\newmdenv[
+  linecolor=green!45!black, linewidth=0.8pt,
+  backgroundcolor=green!4, roundcorner=4pt,
+  innertopmargin=6pt, innerbottommargin=6pt,
+  skipabove=8pt, skipbelow=8pt
+]{ideebox}
+
+% Commandes de confort
+\newcommand{\intuition}[1]{\begin{intuitionbox}\textbf{Intuition.}\ #1\end{intuitionbox}}
+\newcommand{\attention}[1]{\begin{attentionbox}\textbf{Piège.}\ #1\end{attentionbox}}
+\newcommand{\idee}[1]{\begin{ideebox}\textbf{Idée-clé.}\ #1\end{ideebox}}

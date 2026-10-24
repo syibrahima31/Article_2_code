@@ -1,0 +1,500 @@
+\chapter{Entropie, information mutuelle et théorie de l'information}
+\label{chap:entropie_information}
+\index{entropie}\index{entropie conditionnelle}\index{information mutuelle}
+\index{entropie croisée}\index{entropie différentielle}
+
+\intuition{Mesurer une incertitude, c'est mesurer une quantité d'information
+\emph{manquante}. La théorie de l'information de Shannon (1948) donne à cette
+idée une mesure unique et fondée : l'\emph{entropie}. En UQ, l'entropie de la
+distribution prédictive est la mesure naturelle d'incertitude \emph{totale} ;
+et, miracle, elle se décompose exactement en une part \emph{aléatorique} et une
+part \emph{épistémique} via l'\emph{information mutuelle}. Ce chapitre construit
+ces outils et établit ce lien, qui est le socle des méthodes bayésiennes
+d'acquisition (BALD) du \autoref{part:bayes}.}
+
+\section{Intuition et motivation}
+\label{sec:entropie_information:intuition}
+
+Apprendre qu'un événement \emph{certain} se produit n'apporte aucune
+information ; apprendre qu'un événement \emph{très improbable} se produit en
+apporte beaucoup. L'« information » d'un résultat doit donc être une fonction
+\emph{décroissante} de sa probabilité. Si de plus on veut que l'information de
+deux résultats \emph{indépendants} s'ajoute, le logarithme s'impose. L'entropie
+sera la quantité d'information \emph{moyenne} \textemdash{} donc l'incertitude
+\emph{a priori} \textemdash{} d'une variable aléatoire.
+
+\idee{Pour un classifieur, l'entropie de $\vp=(p_1,\dots,p_K)$ vaut $0$ quand le
+modèle est certain (un $p_k=1$) et est maximale ($\log K$) quand il est
+totalement indécis (uniforme). C'est la mesure d'incertitude la plus utilisée en
+pratique \textemdash{} et nous verrons précisément ce qu'elle capture, et ce
+qu'elle \emph{ne} capture pas.}
+
+\section{Un exemple concret}
+\label{sec:entropie_information:exemple}
+
+Deux modèles classent un battement ECG. Le premier sort
+$\vp=(0{,}5,0{,}5,0,0,0)$ : il hésite entre N et S. Le second, un \emph{ensemble}
+bayésien, sort \emph{en moyenne} la même chose $(0{,}5,0{,}5,0,0,0)$, mais parce
+que la moitié de ses membres disent « N sûr » et l'autre « S sûr ». Les deux ont
+la même entropie prédictive, pourtant leur incertitude est de \emph{nature}
+différente : intrinsèque (bruit) dans le premier cas, désaccord (manque de
+connaissance) dans le second. L'information mutuelle saura les distinguer
+(\autoref{sec:entropie_information:decomposition}).
+
+\section{Repères historiques}
+\label{sec:entropie_information:histoire}
+
+Claude Shannon, dans \emph{A Mathematical Theory of Communication} (1948),
+cherche la quantité d'information transmise par une source. Il montre qu'une
+mesure $\Ent$ vérifiant trois axiomes naturels (continuité, monotonie pour
+l'uniforme, additivité par décomposition) est nécessairement, à une constante
+multiplicative près, $-\sum_k p_k\log p_k$. Le choix de la base du logarithme
+fixe l'unité : base~$2$ pour les \emph{bits}, base~$e$ pour les \emph{nats}
+(usuelle en apprentissage).
+
+\section{Information propre et entropie de Shannon}
+\label{sec:entropie_information:entropie}
+
+\begin{definition}[Information propre]
+\label{def:entropie_information:surprise}
+L'\emph{information propre} (ou surprise) d'un résultat de probabilité $p>0$ est
+$h(p)=-\log p\ \ge 0$. Elle est nulle pour un événement certain et tend vers
+$+\infty$ pour un événement improbable.
+\end{definition}
+
+\begin{definition}[Entropie de Shannon]
+\label{def:entropie_information:entropie}
+Pour une variable discrète $X$ de loi $\vp=(p_1,\dots,p_K)$, l'\emph{entropie}
+est l'espérance de l'information propre :
+\begin{equation}
+  \Ent(X) = \E[-\log p_X(X)] = -\sum_{k=1}^K p_k\log p_k,
+  \label{eq:entropie_information:entropie}
+\end{equation}
+avec la convention $0\log 0 = 0$ (justifiée par $\lim_{p\to0^+}p\log p=0$).
+\end{definition}
+
+\begin{theoreme}[Bornes de l'entropie]
+\label{thm:entropie_information:bornes}
+Pour toute loi sur $K$ valeurs, $0\le\Ent(X)\le\log K$. La borne inférieure est
+atteinte ssi $X$ est déterministe (un $p_k=1$) ; la borne supérieure ssi $X$ est
+uniforme ($p_k=1/K$ pour tout $k$).
+\end{theoreme}
+
+\begin{proof}
+\emph{Borne inférieure.} Chaque terme $-p_k\log p_k\ge0$ car $p_k\in[0,1]$, donc
+$\Ent(X)\ge0$ ; l'égalité exige que chaque terme soit nul, soit $p_k\in\{0,1\}$,
+c'est-à-dire une masse en un seul point.
+
+\emph{Borne supérieure.} Appliquons l'inégalité de Jensen
+(\autoref{thm:esperance_variance:jensen}) à la fonction \emph{concave}
+$\log$. Soit $U$ la variable valant $1/p_k$ avec probabilité $p_k$ (sur le
+support $p_k>0$). Alors
+\[
+  \Ent(X)=\E[\log U]\ \le\ \log\E[U]
+  =\log\Bigl(\sum_{k:p_k>0}p_k\cdot\tfrac1{p_k}\Bigr)
+  =\log\bigl(\#\{k:p_k>0\}\bigr)\le\log K.
+\]
+L'égalité dans Jensen (log strictement concave) impose $U$ constante, donc tous
+les $p_k$ égaux : la loi uniforme.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.72\linewidth,height=4.6cm,axis lines=left,
+  domain=0.001:0.999,samples=120,
+  xlabel={$p=\prob(X=1)$},ylabel={$\Ent(X)$ (bits)},
+  ymin=0,ymax=1.1,ticklabel style={font=\scriptsize}]
+\addplot[blue!60!black,thick]{(-x*ln(x)-(1-x)*ln(1-x))/ln(2)};
+\draw[dashed] (axis cs:0.5,0)--(axis cs:0.5,1);
+\node[font=\scriptsize] at (axis cs:0.5,1.05) {$\max=1$ bit};
+\end{axis}
+\end{tikzpicture}
+\caption{Entropie binaire $\Ent(p)$ d'une loi de Bernoulli : nulle aux extrêmes
+(certitude), maximale en $p=1/2$ (indécision totale). La concavité reflète
+l'inégalité de Jensen.}
+\label{fig:entropie_information:binaire}
+\end{figure}
+
+\section{Entropie conjointe et conditionnelle}
+\label{sec:entropie_information:conditionnelle}
+
+\begin{definition}[Entropies conjointe et conditionnelle]
+\label{def:entropie_information:conjointe}
+Pour un couple $(X,Y)$ de loi jointe $p(x,y)$ :
+\begin{align}
+  \Ent(X,Y) &= -\sum_{x,y}p(x,y)\log p(x,y), \\
+  \Ent(Y\given X) &= \sum_x p(x)\,\Ent(Y\given X=x)
+   = -\sum_{x,y}p(x,y)\log p(y\given x).
+  \label{eq:entropie_information:conditionnelle}
+\end{align}
+$\Ent(Y\given X)$ est l'incertitude \emph{résiduelle} sur $Y$ une fois $X$ connu,
+moyennée sur $X$.
+\end{definition}
+
+\begin{theoreme}[Règle de chaîne]
+\label{thm:entropie_information:chaine}
+$\Ent(X,Y)=\Ent(X)+\Ent(Y\given X)=\Ent(Y)+\Ent(X\given Y)$.
+\end{theoreme}
+
+\begin{proof}
+On part de $p(x,y)=p(x)\,p(y\given x)$, donc $\log p(x,y)=\log p(x)+\log p(y\given
+x)$. En multipliant par $-p(x,y)$ et en sommant, le premier terme donne
+$-\sum_{x,y}p(x,y)\log p(x)=-\sum_x p(x)\log p(x)=\Ent(X)$ (car
+$\sum_y p(x,y)=p(x)$), et le second donne $\Ent(Y\given X)$ par
+\eqref{eq:entropie_information:conditionnelle}. La symétrie vient de
+$p(x,y)=p(y)p(x\given y)$.
+\end{proof}
+
+\section{Information mutuelle}
+\label{sec:entropie_information:mi}
+
+\begin{definition}[Information mutuelle]
+\label{def:entropie_information:mi}
+L'\emph{information mutuelle} entre $X$ et $Y$ est
+\begin{equation}
+  \MI(X;Y)=\sum_{x,y}p(x,y)\log\frac{p(x,y)}{p(x)\,p(y)}
+  =\Ent(X)-\Ent(X\given Y)=\Ent(Y)-\Ent(Y\given X).
+  \label{eq:entropie_information:mi}
+\end{equation}
+\end{definition}
+
+\begin{theoreme}[Positivité et conditionnement réducteur]
+\label{thm:entropie_information:positivite}
+$\MI(X;Y)\ge0$, avec égalité ssi $X\indep Y$. Par conséquent,
+$\Ent(X\given Y)\le\Ent(X)$ : conditionner ne peut qu'\emph{en moyenne} réduire
+l'incertitude.
+\end{theoreme}
+
+\begin{proof}
+$\MI(X;Y)$ est la divergence de Kullback--Leibler entre la loi jointe $p(x,y)$
+et le produit des marginales $p(x)p(y)$ (\autoref{chap:divergences}). La
+positivité de la KL (inégalité de Gibbs, démontrée au
+\autoref{chap:divergences} via Jensen) donne $\MI(X;Y)\ge0$, avec égalité ssi
+$p(x,y)=p(x)p(y)$, c'est-à-dire $X\indep Y$. La seconde affirmation est la
+réécriture $\Ent(X)-\Ent(X\given Y)=\MI(X;Y)\ge0$.
+\end{proof}
+
+\attention{« Conditionner réduit l'entropie » est vrai \emph{en moyenne}
+($\Ent(X\given Y)\le\Ent(X)$), mais \emph{pas} pour chaque valeur :
+$\Ent(X\given Y=y)$ peut excéder $\Ent(X)$ pour un $y$ particulier (une
+observation surprenante peut, ponctuellement, augmenter l'incertitude). Seule la
+moyenne sur $Y$ est garantie décroissante.}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \draw[thick,fill=blue!10] (0,0) circle (1.25);
+  \draw[thick,fill=red!10] (1.5,0) circle (1.25);
+  \begin{scope}
+    \clip (0,0) circle (1.25);
+    \fill[purple!22] (1.5,0) circle (1.25);
+  \end{scope}
+  \node at (-0.55,0) {$\Ent(X\given Y)$};
+  \node at (2.05,0) {$\Ent(Y\given X)$};
+  \node at (0.75,0) {\small $\MI(X;Y)$};
+  \node at (-0.55,1.55) {$\Ent(X)$};
+  \node at (2.05,1.55) {$\Ent(Y)$};
+  \node[align=center,font=\footnotesize] at (0.75,-1.75)
+    {$\Ent(X,Y)=$ aire totale};
+\end{tikzpicture}
+\caption{Diagramme entropique. L'information mutuelle est l'intersection ; les
+parties propres sont les entropies conditionnelles ; l'union est l'entropie
+conjointe. La règle de chaîne et $\MI\ge0$ se lisent géométriquement.}
+\label{fig:entropie_information:venn}
+\end{figure}
+
+\section{Entropie croisée et lien avec l'apprentissage}
+\label{sec:entropie_information:croisee}
+
+\begin{definition}[Entropie croisée]
+\label{def:entropie_information:croisee}
+L'\emph{entropie croisée} entre une loi cible $p$ et une loi modèle $q$ est
+\begin{equation}
+  \Ent(p,q) = -\sum_k p_k\log q_k.
+  \label{eq:entropie_information:croisee}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Décomposition entropie croisée = entropie + KL]
+\label{prop:entropie_information:croisee}
+$\Ent(p,q)=\Ent(p)+\KL{p}{q}$, où $\KL{p}{q}=\sum_k p_k\log(p_k/q_k)\ge0$. En
+particulier $\Ent(p,q)\ge\Ent(p)$, avec égalité ssi $q=p$.
+\end{proposition}
+
+\begin{proof}
+$\Ent(p,q)=-\sum_k p_k\log q_k=-\sum_k p_k\log p_k+\sum_k p_k\log\frac{p_k}{q_k}
+=\Ent(p)+\KL{p}{q}$. La positivité de la KL conclut.
+\end{proof}
+
+\idee{C'est \emph{la} justification de la perte d'entropie croisée en
+classification (\autoref{chap:softmax_crossentropy}). Comme $\Ent(p)$ ne dépend
+pas du modèle, minimiser l'entropie croisée $\Ent(p,q_\theta)$ revient
+exactement à minimiser $\KL{p}{q_\theta}$ : on rapproche la loi prédite $q_\theta$
+de la loi vraie $p$. Apprendre, c'est réduire une divergence informationnelle.}
+
+\section{Entropie différentielle (cas continu)}
+\label{sec:entropie_information:differentielle}
+
+\begin{definition}[Entropie différentielle]
+\label{def:entropie_information:differentielle}
+Pour $X$ de densité $f$, l'\emph{entropie différentielle} est
+$\Ent(X)=-\int_\R f(x)\log f(x)\,\mathrm{d}x$, lorsque l'intégrale existe.
+\end{definition}
+
+\begin{exemple}[Entropie d'une gaussienne]
+\label{ex:entropie_information:gaussienne}
+Pour $X\sim\Normal(\mu,\sigma^2)$,
+$\Ent(X)=\tfrac12\log(2\pi e\,\sigma^2)$ (en nats). On le vérifie en calculant
+$-\E[\log f(X)]$ avec $\log f(X)=-\tfrac12\log(2\pi\sigma^2)-\frac{(X-\mu)^2}
+{2\sigma^2}$ et $\E[(X-\mu)^2]=\sigma^2$. À variance fixée, la gaussienne
+\emph{maximise} l'entropie différentielle : c'est la loi « la moins
+informative » compatible avec une variance donnée (principe du maximum
+d'entropie).
+\end{exemple}
+
+\attention{Contrairement au cas discret, l'entropie différentielle peut être
+\emph{négative} (par exemple une gaussienne très piquée, $\sigma$ petit) et
+n'est pas invariante par changement d'échelle : $\Ent(aX)=\Ent(X)+\log|a|$.
+Elle ne mesure donc pas une incertitude « absolue », contrairement à l'entropie
+discrète.}
+
+\section{Décomposition aléatorique / épistémique}
+\label{sec:entropie_information:decomposition}
+
+Voici le résultat qui motive tout le chapitre pour l'UQ. Considérons un modèle
+bayésien : la prédiction sur $y$ dépend d'un paramètre $\theta$ incertain, de
+loi a posteriori $p(\theta\given\data)$. La distribution prédictive est
+$p(y\given\vx,\data)=\E_{\theta}[\,p(y\given\vx,\theta)\,]$.
+
+\begin{theoreme}[Décomposition de l'incertitude prédictive]
+\label{thm:entropie_information:decomposition}
+L'entropie prédictive (incertitude \emph{totale}) se décompose en
+\begin{equation}
+  \underbrace{\Ent\bigl(\E_\theta[p(y\given\vx,\theta)]\bigr)}_{\text{totale}}
+  =\underbrace{\E_\theta\bigl[\Ent(p(y\given\vx,\theta))\bigr]}_{\text{aléatorique
+  (attendue)}}
+  +\underbrace{\MI(y;\theta\given\vx,\data)}_{\text{épistémique (BALD)}}.
+  \label{eq:entropie_information:decomposition}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Par définition de l'information mutuelle conditionnelle entre $y$ et $\theta$
+(les deux variables aléatoires, $\vx$ et $\data$ fixés),
+\[
+  \MI(y;\theta)=\Ent(y)-\Ent(y\given\theta).
+\]
+Ici $\Ent(y)$ est l'entropie de la loi marginale (sur $\theta$) de $y$,
+c'est-à-dire l'entropie de la prédictive $\E_\theta[p(y\given\vx,\theta)]$ : le
+terme « totale ». Et $\Ent(y\given\theta)=\E_\theta[\Ent(p(y\given\vx,\theta))]$
+par \eqref{eq:entropie_information:conditionnelle} : le terme « aléatorique ».
+En réarrangeant $\Ent(y)=\Ent(y\given\theta)+\MI(y;\theta)$, on obtient
+\eqref{eq:entropie_information:decomposition}.
+\end{proof}
+
+\idee{Cette égalité est exacte et profonde. Le terme \emph{aléatorique} est
+l'entropie moyenne de chaque modèle : l'incertitude qui subsisterait même si
+l'on connaissait $\theta$ (bruit intrinsèque). Le terme \emph{épistémique},
+$\MI(y;\theta)$, mesure le \emph{désaccord} entre modèles : il s'annule si tous
+les $\theta$ prédisent la même chose, et grandit s'ils divergent. C'est le score
+\emph{BALD} (\autoref{part:bayes}), au cœur de l'apprentissage actif et de la
+détection OOD. Reprenons l'\autoref{sec:entropie_information:exemple} : les deux
+modèles ont la même incertitude \emph{totale}, mais le premier est tout
+aléatorique ($\MI=0$), le second tout épistémique.}
+
+\section{Algorithme : décomposition de l'incertitude d'un ensemble}
+\label{sec:entropie_information:algo}
+
+En pratique, l'espérance sur $\theta$ est estimée par $M$ membres d'un ensemble
+(ou $M$ passes de MC Dropout), de sorties $\vp^{(1)},\dots,\vp^{(M)}$.
+
+\begin{algorithm}[H]
+\caption{Incertitudes totale, aléatorique et épistémique d'un ensemble}
+\label{algo:entropie_information:bald}
+\KwIn{prédictions $\vp^{(1)},\dots,\vp^{(M)}\in\Simplex^{K-1}$ d'un ensemble}
+\KwOut{$(\Ent_{\text{tot}},\ \Ent_{\text{alea}},\ \MI_{\text{epis}})$}
+$\bar{\vp}\leftarrow \frac1M\sum_{m=1}^M \vp^{(m)}$
+  \tcp*{prédictive moyenne}
+$\Ent_{\text{tot}}\leftarrow -\sum_{k}\bar p_k\log\bar p_k$
+  \tcp*{incertitude totale}
+$\Ent_{\text{alea}}\leftarrow \frac1M\sum_{m=1}^M\bigl(-\sum_k p^{(m)}_k\log
+  p^{(m)}_k\bigr)$ \tcp*{entropie moyenne}
+$\MI_{\text{epis}}\leftarrow \Ent_{\text{tot}}-\Ent_{\text{alea}}$
+  \tcp*{désaccord = épistémique}
+\Return $(\Ent_{\text{tot}},\Ent_{\text{alea}},\MI_{\text{epis}})$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} La ligne~1 moyenne les prédictions (espérance sur
+$\theta$ estimée par Monte Carlo). La ligne~2 calcule l'entropie de cette
+moyenne : l'incertitude totale. La ligne~3 moyenne les entropies individuelles :
+la part aléatorique. La ligne~4 obtient l'épistémique par différence, garantie
+positive par le \autoref{thm:entropie_information:decomposition}. Aucun terme ne
+peut être négatif (aux erreurs d'estimation près), ce qui fournit un test de
+cohérence du code.
+
+\section{Implémentation en Python}
+\label{sec:entropie_information:code}
+
+\begin{lstlisting}[caption={Décomposition de l'incertitude d'un ensemble :
+totale = aléatorique + épistémique.},
+label={lst:entropie_information:bald}]
+import numpy as np
+
+def entropy(p, eps=1e-12):
+    p = np.clip(p, eps, 1.0)
+    return -np.sum(p * np.log(p), axis=-1)        # en nats
+
+def decompose(probs):                              # probs : (M, K)
+    mean_p = probs.mean(axis=0)                    # predictive moyenne
+    total = entropy(mean_p)                        # incertitude totale
+    aleatoric = entropy(probs).mean()              # entropie moyenne
+    epistemic = total - aleatoric                  # BALD (>= 0)
+    return total, aleatoric, epistemic
+
+# Cas A : desaccord (epistemique) -- moitie "N sur", moitie "S sur"
+A = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
+# Cas B : bruit intrinseque (aleatorique) -- tous indecis
+B = np.array([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]])
+
+for nom, P in [("A (epistemique)", A), ("B (aleatorique)", B)]:
+    t, a, e = decompose(P)
+    print(f"{nom}: totale={t:.3f}  alea={a:.3f}  epis={e:.3f}")
+# Sortie :
+# A (epistemique): totale=0.693  alea=0.000  epis=0.693
+# B (aleatorique): totale=0.693  alea=0.693  epis=0.000
+\end{lstlisting}
+
+\noindent
+Les cas A et B ont la \emph{même} incertitude totale ($\log 2\approx0{,}693$
+nat), mais l'information mutuelle les sépare parfaitement : tout épistémique pour
+A (désaccord), tout aléatorique pour B (bruit). C'est exactement la distinction
+que l'entropie seule ne pouvait pas faire.
+
+\section{Analyse, limites et variantes}
+\label{sec:entropie_information:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Biais d'estimation.} L'entropie estimée sur peu de membres est
+  \emph{biaisée} (sous-estimée pour l'entropie, surestimée pour la MI). Des
+  correcteurs (Miller--Madow, estimateurs bayésiens) existent ; en pratique
+  $M\ge20$ membres atténuent le biais.
+  \item \textbf{Choix de la mesure.} L'entropie n'est qu'\emph{une} mesure
+  d'incertitude. La probabilité maximale (MSP), la marge, l'entropie de Rényi ou
+  la vacuité de Dirichlet (\autoref{part:edl}) en sont d'autres, aux
+  comportements distincts en OOD (\autoref{part:ood}).
+  \item \textbf{Continu et grande dimension.} L'estimation de l'entropie
+  différentielle et de la MI en grande dimension est difficile (fléau de la
+  dimension) ; on recourt à des estimateurs par plus proches voisins (Kozachenko
+  --Leonenko) ou variationnels (MINE).
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:entropie_information:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Bits ou nats ? »] Le choix de la base ne change que l'unité ; tous les
+  résultats (positivité, décomposition) sont invariants. En apprentissage on
+  utilise les nats (logarithme népérien), cohérents avec la log-vraisemblance.
+  \item[« L'entropie prédictive suffit-elle pour l'OOD ? »] Non : une entrée OOD
+  peut produire une prédiction \emph{confiante} (faible entropie totale). C'est
+  la part \emph{épistémique} $\MI(y;\theta)$ qui détecte le mieux l'OOD, car les
+  modèles y divergent (\autoref{part:ood}).
+  \item[« Pourquoi $0\log 0=0$ ? »] Par continuité : $\lim_{p\to0^+}p\log p=0$.
+  Un résultat impossible ne contribue pas à l'incertitude.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+L'entropie de Shannon $\Ent(X)=-\sum_k p_k\log p_k$ mesure l'incertitude moyenne
+d'une variable, comprise entre $0$ (certitude) et $\log K$ (uniforme). La règle
+de chaîne relie entropies conjointe et conditionnelle ; l'information mutuelle
+$\MI(X;Y)\ge0$ mesure la dépendance et quantifie la réduction d'incertitude
+apportée par une observation. L'entropie croisée se décompose en entropie plus
+divergence KL, ce qui fonde la perte de classification. Surtout, l'entropie
+prédictive se décompose exactement en part aléatorique (entropie moyenne) et
+part épistémique (information mutuelle), fournissant le socle théorique des
+mesures d'incertitude bayésiennes.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item $0\le\Ent(X)\le\log K$ ; maximum à l'uniforme.
+  \item $\MI(X;Y)=\Ent(X)-\Ent(X\given Y)\ge0$ ; nul ssi indépendance.
+  \item Entropie croisée $=\Ent(p)+\KL{p}{q}$ : minimiser la perte $=$ minimiser
+  la KL.
+  \item Incertitude totale $=$ aléatorique (entropie moyenne) $+$ épistémique
+  (information mutuelle / BALD).
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Croire que $\Ent(X\given Y=y)\le\Ent(X)$ pour tout $y$ (vrai seulement en
+  moyenne).
+  \item Utiliser l'entropie différentielle comme incertitude absolue (elle peut
+  être négative, dépend de l'échelle).
+  \item Détecter l'OOD par la seule entropie totale (manque l'épistémique).
+  \item Oublier le biais d'estimation de l'entropie/MI sur peu d'échantillons.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:entropie_information:1}
+Calculer l'entropie de la loi $\vp=(0{,}5,0{,}25,0{,}25)$ en bits, et la comparer
+au maximum $\log_2 3$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:entropie_information:2}
+Montrer que $\Ent(X,Y)\le\Ent(X)+\Ent(Y)$, avec égalité ssi $X\indep Y$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:entropie_information:3}
+Pour un ensemble de $M$ modèles dont les sorties sont des distributions
+\emph{identiques} $\vp$, montrer que l'incertitude épistémique
+$\MI(y;\theta)$ est nulle.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:entropie_information:1}.}
+$\Ent=-0{,}5\log_2 0{,}5-2\cdot0{,}25\log_2 0{,}25=0{,}5\cdot1+0{,}5\cdot2=1{,}5$
+bits. Le maximum est $\log_2 3\approx1{,}585$ bits ; la loi n'est pas tout à fait
+uniforme, d'où une entropie légèrement inférieure. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:entropie_information:2}.}
+Par la règle de chaîne (\autoref{thm:entropie_information:chaine}),
+$\Ent(X,Y)=\Ent(X)+\Ent(Y\given X)$. Or
+$\Ent(Y\given X)\le\Ent(Y)$ par le
+\autoref{thm:entropie_information:positivite} (conditionnement réducteur), d'où
+$\Ent(X,Y)\le\Ent(X)+\Ent(Y)$. L'égalité correspond à
+$\Ent(Y\given X)=\Ent(Y)$, soit $\MI(X;Y)=0$, soit $X\indep Y$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:entropie_information:3}.}
+Si tous les modèles sortent la même $\vp$, alors la prédictive moyenne est aussi
+$\vp$, donc $\Ent_{\text{tot}}=\Ent(\vp)$. L'entropie moyenne vaut aussi
+$\frac1M\sum_m\Ent(\vp)=\Ent(\vp)$. Par différence,
+$\MI=\Ent_{\text{tot}}-\Ent_{\text{alea}}=0$ : sans désaccord, pas d'incertitude
+épistémique. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item L'information mutuelle (BALD) est-elle la meilleure cible d'acquisition
+  en apprentissage actif, ou des critères alternatifs (EPIG, variance des
+  logits) la surpassent-ils ? \emph{Voir} \autoref{part:bayes}.
+  \item Comment estimer de façon non biaisée et passant à l'échelle l'entropie
+  et la MI en grande dimension pour la détection OOD ? \emph{Voir}
+  \autoref{part:ood}.
+  \item La décomposition aléatorique/épistémique de
+  \eqref{eq:entropie_information:decomposition} est-elle identifiable de façon
+  fiable hors du cadre bayésien idéalisé ? \emph{Voir}
+  \autoref{chap:aleatoric_epistemic}.
+\end{itemize}
+
+\section*{Références}
+La référence fondatrice est Shannon (1948) ; pour un traité complet, voir
+\citet{cover2006elements}. Le lien avec l'apprentissage et la décomposition de
+l'incertitude est développé par \citet{kendall2017uncertainties} et repris en
+\autoref{part:bayes}.

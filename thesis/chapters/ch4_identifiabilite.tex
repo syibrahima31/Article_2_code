@@ -1,0 +1,497 @@
+% =====================================================================
+% CHAPITRE 4 — Identifiabilité de la décomposition
+% État        : [RÉDIGÉ — CONTRIBUTION NOUVELLE 1 / "le critère"]
+% Rédaction   : v1 le 25/09/2026 — refonte de l'Article 6
+% Source      : papers/06_identifiability/en/article_identifiability_ieee.tex
+% Code        : src/uq/decomposition.py, synthetic_uq.py, identifiability.py
+% Résultats   : outputs/identifiability/sweep/response_matrix.json (75 modèles)
+%               outputs/identifiability/retrospective_diagnostic.csv (5 points)
+%               TOUS RÉELS ET REPRODUCTIBLES.
+% Répond à    : Q1 · vérifie le risque O1 signalé par le comité
+% ANTÉRIORITÉ : levée. hoarau2026epistemic (arXiv 2606.10777) est cité et
+%               positionné comme critère ORTHOGONAL (§4.3) : calibration
+%               épistémique = justesse de la quantité ; identifiabilité =
+%               attribution entre canaux. Voir aussi chap. 1 §1.3.4.
+% REPLI ACTIVÉ: la Proposition 1 est adoptée comme DÉFINITION opérationnelle
+%               et utilisée comme dispositif de falsification. La réciproque
+%               (conditions suffisantes) reste ouverte — à redire au chap. 7.
+% Limite      : volet rétrospectif = MIT-BIH seulement.
+% =====================================================================
+\chapter{Identifiabilité de la décomposition épistémique/aléatoire}
+\chaptermark{Identifiabilité de la décomposition}
+\label{chap:identifiabilite}
+
+Les trois chapitres précédents ont construit un objet et l'ont évalué sous tous
+les angles que la littérature propose. Aucun n'a évalué ce que cet objet prétend
+fournir. Ce chapitre construit l'instrument manquant, et l'applique --- d'abord à
+un banc d'essai où la réponse est connue, puis aux modèles du
+chapitre~\ref{chap:hybride}.
+
+Il porte la première contribution propre de la thèse, et il faut dire tout de
+suite ce qu'elle est et ce qu'elle n'est pas. Ce chapitre \emph{ne démontre pas}
+de conditions suffisantes d'identifiabilité. Il établit une décomposition exacte
+qui rend le problème visible, propose une définition opérationnelle de
+l'identifiabilité, en dérive un test exécutable, et s'en sert comme dispositif de
+falsification. La réciproque reste ouverte ; elle est reprise au
+chapitre~\ref{chap:synthese} parmi les questions que ce travail laisse
+pendantes~\cite{sy2026identifiability}.
+
+\section{Le problème : une séparation postulée plutôt que démontrée}
+
+Le chapitre~\ref{chap:hybride} a superposé deux mécanismes d'incertitude : une
+postérieure variationnelle sur les poids et une tête de Dirichlet en sortie. La
+lecture usuelle attribue le premier à l'ignorance du modèle et le second au bruit
+des données. Cette lecture est architecturale --- elle suit le schéma de câblage
+--- et non empirique.
+
+L'objection centrale de ce chapitre est structurelle. Un modèle hybride possède
+\emph{deux} canaux dont la sémantique est épistémique : le désaccord entre tirages
+de poids, et la platitude de chaque Dirichlet individuelle. Tous deux répondent
+« le modèle ne sait pas », par des mécanismes différents, et tous deux se somment
+dans une seule quantité observable, l'entropie prédictive. Deux modèles peuvent
+donc produire exactement la même distribution prédictive sur toutes les entrées en
+attribuant cette incertitude de façons opposées : l'un avec une postérieure large
+et des Dirichlets piquées, l'autre avec une postérieure ponctuelle et des
+Dirichlets plates.
+
+Ce n'est pas un énoncé sur l'erreur d'estimation. C'est le constat que
+l'application qui va du couple (dispersion de la postérieure, niveau de preuve)
+vers la distribution prédictive n'est pas injective : le problème inverse ---
+\emph{lequel des deux a causé cette incertitude ?} --- est mal posé sans contrainte
+supplémentaire. Reste à savoir si les données d'entraînement fournissent cette
+contrainte. C'est une question empirique, et le reste du chapitre y répond.
+
+\section{Cadre formel}
+\label{sec:cadre-formel-ch4}
+
+\subsection{Une décomposition exacte à trois voies}
+
+Soit un classifieur hybride sur $C$ classes. Pour un tirage de poids
+$w^{(m)} \sim q(w)$, la tête produit $\alpha^{(m)}(x) \in \mathbb{R}^C_{>0}$,
+définissant $\Dir(\alpha^{(m)})$ sur le simplexe, de moyenne
+$p^{(m)} = \alpha^{(m)}/S^{(m)}$. La prédictive moyenne sur $M$ tirages est
+$\bar{p} = \frac{1}{M}\sum_m p^{(m)}$.
+
+En ajoutant et retranchant les deux espérances intermédiaires, on obtient une
+décomposition exacte de l'entropie prédictive, dont chaque terme est positif :
+\begin{equation}
+\label{eq:trois-voies}
+\underbrace{\mathrm{H}[\bar{p}]}_{\text{total}}
+= \underbrace{\mathrm{H}[\bar{p}] - \E_m \mathrm{H}[p^{(m)}]}_{\Uep}
++ \underbrace{\E_m \mathrm{H}[p^{(m)}] - \E_m \E_\pi \mathrm{H}[\pi]}_{\Unc_{\mathrm{dist}}}
++ \underbrace{\E_m \E_\pi \mathrm{H}[\pi]}_{\Ual},
+\end{equation}
+où l'espérance interne porte sur $\pi \sim \Dir(\alpha^{(m)})$ et admet la forme
+close
+\begin{equation}
+\label{eq:dirichlet-entropy}
+\E_{\pi \sim \Dir(\alpha)} \mathrm{H}[\pi]
+ \;=\; \psi(S+1) - \sum_k \frac{\alpha_k}{S}\, \psi(\alpha_k + 1),
+\end{equation}
+avec $\psi$ la fonction digamma. La positivité de $\Uep$ et de
+$\Unc_{\mathrm{dist}}$ découle de l'inégalité de Jensen appliquée à l'entropie,
+concave, respectivement à l'espérance externe et à l'espérance interne.
+
+Les trois termes se lisent distinctement. $\Ual$ est l'entropie d'une
+catégorielle typique tirée de la Dirichlet : le bruit irréductible.
+$\Uep$ est l'information mutuelle entre l'étiquette et les poids : le désaccord
+entre tirages. $\Unc_{\mathrm{dist}}$ est la dispersion de chaque Dirichlet autour
+de sa propre moyenne : la vacuité évidentielle classique.
+
+\begin{remark}
+La décomposition~\eqref{eq:trois-voies} appartient à la famille popularisée par
+Depeweg \emph{et al.}~\cite{depeweg2018decomposition}, dont Wimmer \emph{et
+al.}~\cite{wimmer2023quantifying} contestent le caractère axiomatiquement
+souhaitable. Elle est adoptée ici non parce qu'elle serait idéale, mais parce
+qu'elle est celle que les modèles hybrides rapportent implicitement. L'échec
+d'identifiabilité établi plus loin est une propriété du modèle, non un artefact
+de la mesure.
+\end{remark}
+
+\subsection{Identifiabilité, rendue opérationnelle}
+
+Puisque les canaux ne sont pas séparés par la distribution prédictive, ils ne
+peuvent l'être que par leur réponse à des causes. D'où une définition
+interventionnelle.
+
+\begin{definition}[Interventions sur l'incertitude]
+\label{def:interventions}
+Soit $D(e,a)$ une famille de processus générateurs indexée par un niveau
+épistémique $e \in [0,1]$ et un niveau aléatoire $a \in [0,1]$, telle
+qu'augmenter $a$ élève l'entropie conditionnelle de Bayes
+$\mathrm{H}[p(y \mid x)]$ en laissant inchangée la complexité d'échantillonnage,
+et qu'augmenter $e$ réduise l'information disponible pour l'apprenant en laissant
+$\mathrm{H}[p(y \mid x)]$ inchangée.
+\end{definition}
+
+\begin{definition}[Matrice de réponse]
+\label{def:reponse}
+Pour un modèle ajusté sur $D(e,a)$, soit $J \in \mathbb{R}^{3 \times 2}$ la
+matrice des pentes des moindres carrés des valeurs moyennes des canaux
+$(\Uep, \Unc_{\mathrm{dist}}, \Ual)$ régressées sur $(e,a)$. En regroupant les
+deux lignes épistémiques, soit $\tilde{J} \in \mathbb{R}^{2 \times 2}$ de lignes
+$(\Uep + \Unc_{\mathrm{dist}})$ et $\Ual$, chacune renormalisée, et
+$\kappa = \mathrm{cond}(\tilde{J})$.
+\end{definition}
+
+La renormalisation des lignes est ce qui rend $\kappa$ interprétable : elle
+élimine la magnitude de chaque canal et ne conserve que la direction, dans
+l'espace des causes, à laquelle le canal répond. Deux canaux pilotés par des
+causes orthogonales donnent $\kappa = 1$ ; deux canaux pilotés par le même
+mélange de causes donnent $\kappa \to \infty$, quelle que soit leur amplitude.
+
+\begin{proposition}[Critère opérationnel d'identifiabilité]
+\label{prop:identifiabilite}
+La décomposition~\eqref{eq:trois-voies} réalisée par un modèle ajusté est dite
+identifiable sur $D$ si \emph{(i)} $\kappa$ est proche de $1$, et \emph{(ii)}
+chaque canal regroupé est sélectif pour sa propre cause, c'est-à-dire que
+$|\tilde{J}_{11}|/(|\tilde{J}_{11}| + |\tilde{J}_{12}|)$ et
+$|\tilde{J}_{22}|/(|\tilde{J}_{21}| + |\tilde{J}_{22}|)$ excèdent tous deux
+$1/2$ avec marge. On retient les seuils $\kappa \leq 5$ et sélectivité
+$\geq 0{,}6$.
+\end{proposition}
+
+\begin{remark}[Statut de la Proposition~\ref{prop:identifiabilite}]
+Elle est adoptée comme \emph{définition} et utilisée comme dispositif de
+falsification : un modèle qui y échoue n'admet pas de décomposition significative
+sur $D$. La réciproque n'est pas revendiquée, et établir des conditions
+suffisantes sous lesquelles la réussir garantirait l'identifiabilité reste la
+question théorique ouverte de ce travail.
+\end{remark}
+
+\section{Résultats existants et leur portée}
+\label{sec:anteriorite}
+
+Trois lignes de travaux encadrent cette contribution, et il importe de les
+distinguer.
+
+La première établit les limites des apprenants du second ordre. Bengs \emph{et
+al.} montrent que la minimisation d'une perte sur des prédictions du second ordre
+n'incite pas à une incertitude épistémique fidèle~\cite{bengs2022pitfalls}, puis
+donnent un résultat négatif pour les règles de score du second
+ordre~\cite{bengs2023second}. Kopetzki \emph{et al.} trouvent les modèles fondés
+sur la Dirichlet fragiles sous perturbation~\cite{kopetzki2021evaluating}, et
+Jürgens \emph{et al.} demandent spécifiquement si l'incertitude épistémique que
+rapporte l'apprentissage évidentiel est fidèle --- et répondent par la
+négative~\cite{jurgens2024faithful}. Mucsányi \emph{et al.} rapportent que, sur
+des tâches conçues pour requérir une incertitude et pas l'autre, les estimateurs
+courants se distinguent à peine les uns des autres~\cite{mucsanyi2024benchmarking}.
+
+Ces résultats portent tous sur des modèles à \emph{un seul} mécanisme
+d'incertitude. L'architecture hybride en introduit un second, visant la même
+quantité. L'échec qui en résulte est différent et, on le soutient ici, plus
+tranchant : il ne s'agit pas de ce que l'estimation épistémique serait mauvaise,
+mais de ce qu'elle n'est pas définie par les données.
+
+La deuxième ligne concerne la \emph{calibration épistémique}, et c'est celle dont
+il fallait vérifier qu'elle ne constituait pas une antériorité. Hoarau qualifie un
+prédicteur du second ordre d'épistémiquement calibré lorsque la variance qu'il
+annonce égale l'erreur quadratique attendue des prédictions du premier ordre
+qu'il induit, et montre que sous cette identité la dispersion ne porte aucune
+information sur l'étiquette au-delà de sa moyenne~\cite{hoarau2026epistemic}. Le
+critère est énoncé pour la classification binaire, et pour une distribution du
+second ordre \emph{prise comme donnée}, quel que soit le mécanisme qui l'a
+produite. Il est donc orthogonal au nôtre : la calibration épistémique contraint
+\emph{combien} d'incertitude épistémique est annoncée, l'identifiabilité demande
+\emph{quel mécanisme} l'a annoncée quand deux d'entre eux alimentent un seul
+observable. Un hybride peut satisfaire le premier et échouer au second, un total
+correct ne disant rien de son attribution.
+
+La troisième ligne est celle de l'effondrement postérieur, pathologie connue de
+l'inférence variationnelle~\cite{blei2017variational}, familière en particulier
+sous le nom d'évanouissement du terme $\KL$ dans les auto-encodeurs
+variationnels~\cite{bowman2016generating}. Sa conséquence pour le rapport
+d'incertitude --- qu'une postérieure effondrée réachemine silencieusement
+l'incertitude épistémique vers un autre canal, au lieu de produire une défaillance
+visible --- ne semble pas avoir été relevée.
+
+\section{Le cas hybride : deux canaux, un observable}
+
+Le contenu de cette section est déjà porté par la
+décomposition~\eqref{eq:trois-voies} et par l'analyse qui la suit : c'est
+l'existence même des deux termes $\Uep$ et $\Unc_{\mathrm{dist}}$, tous deux
+épistémiques par leur sémantique et tous deux absorbés dans
+$\mathrm{H}[\bar{p}]$, qui constitue la redondance dont le comité de suivi
+signalait le risque. Ce chapitre ne se contente pas de la signaler : il la mesure.
+
+\section{Un diagnostic exécutable}
+\label{sec:diagnostic}
+
+Le critère de la Proposition~\ref{prop:identifiabilite} se décline en deux formes,
+selon que l'on dispose ou non d'un générateur contrôlé.
+
+\subsection{Forme interventionnelle}
+
+Quand un générateur $D(e,a)$ est disponible, le diagnostic ajuste un modèle par
+point de grille, calcule~\eqref{eq:trois-voies} sur un jeu de test à partir de
+$30$ tirages de poids, régresse les canaux sur $(e,a)$, et rapporte $\kappa$ ainsi
+que les sélectivités.
+
+\subsection{Forme rétrospective}
+
+C'est la forme la plus utile en pratique, car elle s'applique à des modèles qui
+existent déjà : elle ne demande qu'un point de contrôle entraîné et un jeu de
+test. Ne disposant pas d'interventions, elle ne peut pas vérifier le critère
+complet ; elle se rabat sur des \emph{conditions nécessaires}, dont la violation
+suffit à rejeter la décomposition.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Les quatre conditions nécessaires du diagnostic rétrospectif. La
+violation de l'une suffit à rejeter la décomposition.}
+\label{tab:conditions-ch4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}c>{\raggedright\arraybackslash}p{7.4cm}@{}}
+\toprule
+\textbf{Condition} & \textbf{Seuil} & \textbf{Lecture} \\
+\midrule
+Effondrement postérieur & $\sigma_q/\sigma_p < 0{,}05$
+ & Le canal des poids est structurellement incapable d'exprimer une incertitude ;
+   tout $\Uep$ rapporté est un résidu numérique. \\
+Postérieure sur l'a priori & $\sigma_q/\sigma_p > 0{,}8$
+ & Le terme $\KL$ a dominé l'ajustement : le canal rapporte le bruit de l'a
+   priori, non une information venue des données. \\
+Postérieure non structurée & $\mathrm{CV}(\sigma_q) < 0{,}05$
+ & Une postérieure informative est incertaine sur des poids différents à des
+   degrés différents. En deçà, la couche n'a qu'un degré de liberté effectif. \\
+Enchevêtrement des canaux & $|\rho_s| > 0{,}9$
+ & $\Uep$ et $\Unc_{\mathrm{dist}}$ presque parfaitement corrélés en rang :
+   un seul canal rapporté deux fois. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les deux formes tiennent en une commande dans l'implémentation, et n'ajoutent
+aucun coût d'entraînement au-delà des passes MC déjà requises par l'inférence.
+
+\section{Validation sur incertitudes contrôlées}
+\label{sec:validation-ch4}
+
+\subsection{Pourquoi un générateur synthétique}
+
+Valider une décomposition sur données réelles est circulaire : la vérité terrain
+est la quantité que l'on teste. C'est le verrou~V3 du chapitre~\ref{chap:cadre},
+et le contournement consiste à construire $D(e,a)$ explicitement.
+
+Chaque classe $k$ possède un prototype de battement $\mu_k \in \mathbb{R}^L$
+formé de bosses gaussiennes tenant lieu de déflexions P, QRS et T, et un
+échantillon vaut $x = \mu_k + \sigma\varepsilon$, $\varepsilon \sim
+\mathcal{N}(0, I_L)$. Avec des a priori égaux et un bruit isotrope, la postérieure
+est disponible en forme close,
+\begin{equation}
+\label{eq:posterior-synth}
+p(y = k \mid x) \;\propto\; \exp\!\big(-\|x - \mu_k\|^2 / 2\sigma^2\big),
+\end{equation}
+de sorte que $\mathrm{H}[p(y \mid x)]$ --- la vérité terrain aléatoire --- est
+connue pour chaque échantillon. Les deux leviers en découlent : $a$ fait varier
+$\sigma$ entre $0{,}35$ et $2{,}2$, ce qui augmente le recouvrement des classes ;
+$e$ réduit géométriquement l'ensemble d'entraînement de $8192$ à $96$
+échantillons, ce qui par construction laisse~\eqref{eq:posterior-synth} intacte.
+
+La grille balaie $e, a \in \{0;\ 0{,}25;\ 0{,}5;\ 0{,}75;\ 1\}$ sur trois
+graines, soit $75$ modèles ajustés, avec $C = 5$, $L = 128$, et la même perte
+hybride, le même préchauffage $\KL$ et le même plafond de preuve que les modèles
+ECG du chapitre~\ref{chap:hybride}.
+
+\subsection{La décomposition ne suit pas ses causes}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Matrice de réponse sur le banc synthétique ($75$ modèles). Les trois
+premières lignes sont les canaux du modèle ; la dernière est la vérité terrain
+aléatoire, connue en forme close. La diagonale attendue est en gras.}
+\label{tab:reponse-ch4}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Canal} & $\partial/\partial e$ & $\partial/\partial a$ & $R^2$ \\
+\midrule
+$\Uep$ (poids) & $-0{,}0016$ & $-0{,}0004$ & $0{,}35$ \\
+$\Unc_{\mathrm{dist}}$ (vacuité) & $0{,}0763$ & $0{,}0444$ & $0{,}75$ \\
+$\Ual$ (modèle) & $0{,}3066$ & $\mathbf{0{,}4190}$ & $0{,}77$ \\
+\midrule
+$\mathrm{H}[p(y \mid x)]$ (vérité) & $0{,}0010$ & $\mathbf{1{,}2871}$ & $0{,}97$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:reponse-ch4} se lit en trois temps.
+
+D'abord, \emph{la vérité terrain se sépare parfaitement}. L'entropie
+conditionnelle vraie répond à $a$ avec une pente de $1{,}287$ et à $e$ avec une
+pente de $0{,}001$ : sélectivité $0{,}999$. Les interventions de la
+définition~\ref{def:interventions} font donc bien ce qu'elles annoncent, et la
+tâche est séparable en principe.
+
+Ensuite, \emph{le modèle ne se sépare pas}. Son canal aléatoire répond à
+l'intervention épistémique avec une pente de $0{,}307$, contre $0{,}419$ pour sa
+propre cause : sélectivité $0{,}577$, à peine au-dessus du $0{,}5$ d'un canal
+incapable de distinguer les causes. Autrement dit, $42$~\% de ce que le modèle
+rapporte comme aléatoire est causé par l'intervention épistémique. À niveau
+aléatoire nul, où l'entropie vraie vaut $0{,}006$~nat, le canal aléatoire du
+modèle couvre $0{,}45$~nat uniquement selon la quantité de données reçue.
+
+Enfin, \emph{le canal des poids est inerte}. Ses pentes valent $-0{,}0016$ et
+$-0{,}0004$ : non seulement négligeables, mais de signe erroné, avec un
+$R^2 = 0{,}35$ compatible avec du bruit. La moitié bayésienne de l'hybride ne
+contribue rien à la décomposition qu'elle est censée fournir.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch4_response_matrix.pdf}
+\caption[Quelle cause déplace quel canal]{Quelle cause déplace quel canal.
+Pente de la réponse de chaque canal aux deux interventions, en nats par unité de
+levier. La colonne de droite est la vérité terrain : elle ne répond qu'au levier
+aléatoire ($1{,}287$ contre $0{,}001$). Le canal $\Ual$ du modèle, lui, répond
+presque autant au levier épistémique ($0{,}307$) qu'au sien ($0{,}419$), et le
+canal des poids ne répond à rien. Figure reprise de
+l'Article~6~\cite{sy2026identifiability}.}
+\label{fig:reponse-ch4}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch4_crosstalk.pdf}
+\caption[Le canal aléatoire répond au levier épistémique]{Le canal aléatoire
+répond aussi au levier épistémique. Chaque courbe fixe un niveau épistémique et
+fait varier le niveau aléatoire ; la diagonale en tirets est la vérité terrain.
+À niveau aléatoire nul, où la vérité vaut $0{,}006$~nat, le canal $\Ual$ du
+modèle s'étale sur $0{,}45$~nat selon la seule quantité de données
+d'entraînement reçue. Figure reprise de
+l'Article~6~\cite{sy2026identifiability}.}
+\label{fig:crosstalk-ch4}
+\end{figure}
+
+Le nombre de conditionnement vaut $\kappa = 4{,}85$, contre $1{,}75$ pour la même
+analyse où l'on substitue la ligne de vérité terrain. Le verdict sous la
+Proposition~\ref{prop:identifiabilite} est \emph{non identifiable}, par diaphonie.
+On notera que $\kappa = 4{,}85$ passe de justesse le seuil de $5$ : c'est le
+critère de sélectivité, et non le scalaire, qui prononce le rejet. Un diagnostic
+réduit à $\kappa$ aurait conclu à tort.
+
+\subsection{Application rétrospective aux modèles publiés}
+\label{sec:retro-ch4}
+
+Le diagnostic rétrospectif est ensuite appliqué aux cinq hybrides du
+chapitre~\ref{chap:hybride}, un par graine, sur $3000$ segments de test en
+distribution et $30$ tirages MC.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Diagnostic rétrospectif des cinq hybrides MIT-BIH publiés. Les cinq sont
+rejetés. La part épistémique est $\Uep/\mathrm{H}[\bar{p}]$.}
+\label{tab:retro-ch4}
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+\textbf{Graine} & $\sigma_q/\sigma_p$ & $\mathrm{CV}(\sigma_q)$
+ & $\Uep/\mathrm{H}[\bar{p}]$ & \textbf{Mécanisme} \\
+\midrule
+$42$ & $0{,}028$ & $0{,}0016$ & $0{,}03$~\% & Effondrement postérieur \\
+$43$ & $0{,}028$ & $0{,}0013$ & $0{,}03$~\% & Effondrement postérieur \\
+$44$ & $0{,}918$ & $0{,}0154$ & $2{,}7$~\% & Postérieure sur l'a priori \\
+$45$ & $0{,}028$ & $0{,}0013$ & $0{,}03$~\% & Effondrement postérieur \\
+$46$ & $0{,}392$ & $0{,}0129$ & $2{,}8$~\% & Postérieure non structurée \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les cinq modèles sont rejetés, par deux mécanismes distincts. Dans les
+graines~$42$, $43$ et~$45$, la postérieure variationnelle s'est effondrée :
+$\sigma_q/\sigma_p = 0{,}028$, soit à peine plus que sa valeur d'initialisation
+$0{,}018$ (cf. §\ref{sec:archi-hybride}). La couche est donc déterministe et
+$\Uep$ tombe à $2 \times 10^{-4}$~nat. Dans la graine~$44$, c'est l'inverse :
+$\sigma_q/\sigma_p = 0{,}918$, le terme $\KL$ l'a emporté et la postérieure est
+assise sur l'a priori, de sorte que les $0{,}020$~nat d'« incertitude
+épistémique » rapportés sont du bruit d'a priori, non de la connaissance apprise.
+La graine~$46$ est intermédiaire.
+
+La colonne la plus parlante est celle du coefficient de variation : il n'excède
+jamais $0{,}016$. Quelle que soit la valeur vers laquelle la postérieure a
+convergé, elle a assigné essentiellement la même variance à chaque poids de la
+couche. Une postérieure à un seul degré de liberté effectif ne peut pas encoder
+\emph{où} le modèle est ignorant, seulement \emph{combien}, globalement.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch4_retrospective_channels.pdf}
+\caption[Amplitude des trois canaux sur les hybrides MIT-BIH]{Amplitude des trois
+canaux sur les cinq hybrides MIT-BIH entraînés, en échelle logarithmique. Le
+canal des poids (bleu) se tient deux à trois ordres de grandeur sous les deux
+autres. Le rangement est identique sur les cinq graines, alors que le mécanisme
+de défaillance, lui, diffère (tableau~\ref{tab:retro-ch4}). Figure reprise de
+l'Article~6~\cite{sy2026identifiability}.}
+\label{fig:canaux-ch4}
+\end{figure}
+
+\paragraph{L'enchevêtrement n'est pas la contrainte active.}
+Les corrélations de rang entre $\Uep$ et $\Unc_{\mathrm{dist}}$ s'échelonnent de
+$-0{,}42$ à $+0{,}13$, largement en deçà du seuil de $0{,}9$. Les deux canaux ne
+sont donc pas redondants l'un avec l'autre : le problème est que l'un des deux est
+vide. La distinction est pratique autant que théorique --- un remède visant à
+décorréler les canaux traiterait la mauvaise défaillance.
+
+\paragraph{Ces modèles ne sont pas défaillants.}
+Il faut insister sur ce point, car il est l'argument de toute la thèse. Les
+métriques de classification et de calibration de ces cinq points de contrôle sont
+exactement celles du tableau~\ref{tab:id-ch2}, c'est-à-dire celles qui ont été
+publiées et acceptées. La défaillance est invisible à l'exactitude, au F1 macro, à
+l'ECE et à l'AUROC hors distribution. C'est précisément pourquoi un diagnostic
+dédié est nécessaire.
+
+\paragraph{Le mécanisme dépend de la graine, pas le verdict.}
+La même configuration, les mêmes données et le même protocole produisent une
+postérieure effondrée ou une postérieure liée à l'a priori selon
+l'initialisation. Une affirmation d'identifiabilité validée sur une graine n'a
+donc pas à tenir sur la suivante.
+
+\subsection{Pourquoi l'effondrement se produit}
+
+L'explication est déjà écrite en §\ref{sec:domination}. Le poids du terme $\KL$
+dans l'objectif hybride est recuit vers un maximum faible, ce qui laisse le terme
+d'ajustement libre de pousser $\sigma_q$ vers zéro ; le régime opposé
+sur-pondère le $\KL$ et épingle $\sigma_q$ sur l'a priori. Entre les deux se
+trouve une bande étroite, et rien dans la procédure d'entraînement ne la vise.
+La dégénérescence est donc une propriété de l'objectif plutôt que d'une exécution
+particulière, et la programmation du $\KL$ pour les modèles hybrides mérite
+l'attention qu'elle a reçue ailleurs.
+
+\section{Rôle de l'ordre \texorpdfstring{$\alpha$}{alpha}}
+
+Les entropies de Rényi d'ordre $\alpha$ offrent une famille de mesures dont
+l'entropie de Shannon employée en~\eqref{eq:trois-voies} est le cas limite
+$\alpha \to 1$. Faire varier $\alpha$ modifie la pondération relative des
+composantes de forte et de faible probabilité, et permet donc de tester si les
+conclusions de ce chapitre tiennent à la mesure choisie plutôt qu'au modèle.
+
+Son statut dans ce manuscrit est celui d'un \emph{outil d'analyse de
+sensibilité}, non d'un objet central. Les résultats rapportés ci-dessus sont
+établis à $\alpha = 1$ ; un balayage de $\alpha$ constituerait un contrôle utile
+et n'est pas mené ici.
+
+\section{Conséquences pour les chapitres suivants}
+
+Trois conséquences se dégagent, et elles structurent la fin du manuscrit.
+
+\paragraph{Ce qui doit être rapporté.}
+Ces résultats n'impliquent pas que les modèles hybrides soient inutiles : leur
+comportement prédictif et leur détection hors distribution ne sont pas affectés.
+Ils impliquent que \emph{la décomposition qu'ils rapportent ne doit pas être
+suivie d'effet sans preuve}. Tout travail rapportant des incertitudes épistémique
+et aléatoire séparées devrait inclure le diagnostic rétrospectif, qui ne coûte
+rien au-delà de l'inférence déjà effectuée.
+
+\paragraph{Les règles d'orientation clinique perdent leur fondement.}
+La prescription différenciée présentée en §\ref{sec:typologie} ---
+épistémique élevée $\rightarrow$ avis spécialisé, aléatoire élevée $\rightarrow$
+réacquisition --- suppose que les deux quantités soient distinguables. Sur les
+modèles examinés ici, elles ne le sont pas. La règle n'est pas fausse : elle est
+inapplicable en l'état.
+
+\paragraph{Il faut une fiabilité qui ne repose pas sur la décomposition.}
+C'est le verrou~V5, et c'est l'objet du chapitre~\ref{chap:garanties}. Si l'on ne
+peut pas garantir \emph{ce que} l'incertitude signifie, on peut encore garantir
+\emph{ce que le modèle couvre} --- une garantie de couverture conforme ne suppose
+rien sur la correction du modèle, et reste donc valide sous l'échec établi ici.
+C'est le filet de sécurité que le chapitre suivant construit, et dont il mesure le
+prix.

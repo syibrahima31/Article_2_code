@@ -1,0 +1,590 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{float}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[protrusion=true,expansion=true]{microtype}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\title{Whom Does the Guarantee Protect?\\
+Conditional Conformal Coverage for ECG Classification\\
+at the Patient and Comorbidity Level}
+
+\author{
+\IEEEauthorblockN{Ibrahima Sy}
+\IEEEauthorblockA{\textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  \textit{Institut Sup\'erieur d'Informatique (ISI)}\\ Dakar, Senegal\\ ibsy@groupeisi.com}
+\and
+\IEEEauthorblockN{Ndeye Fatou Ngom}
+\IEEEauthorblockA{\textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\ Thies, Senegal}
+\and
+\IEEEauthorblockN{Cheikh H.\,T.\ Cherif Ndiaye}
+\IEEEauthorblockA{\textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\ Thies, Senegal}
+\and
+\IEEEauthorblockN{Alassane Mbaye}
+\IEEEauthorblockA{\textit{Universit\'e Cheikh Anta Diop (UCAD)}\\ Dakar, Senegal}
+\and
+\IEEEauthorblockN{Pape Guirane Ndiaye}
+\IEEEauthorblockA{\textit{H\^opital G\'en\'eral Idrissa Pouye (HOGIP)}\\ Dakar, Senegal}
+\and
+\IEEEauthorblockN{Bamba Diop}
+\IEEEauthorblockA{\textit{H\^opital G\'en\'eral Idrissa Pouye (HOGIP)}\\ Dakar, Senegal}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Conformal prediction is increasingly presented as the missing safety layer of
+deep ECG classifiers: it converts arbitrary confidence scores into prediction
+sets that contain the true class with a user-specified probability. That
+promise, however, is \emph{marginal} --- averaged over beats, over rhythms and
+over patients --- whereas a clinical guarantee has to hold for the patient in
+front of the clinician, and for the arrhythmia one is looking for. We audit what
+the marginal guarantee hides on MIT-BIH, using ten already-trained
+classifiers (five evidential, five softmax) and $29\,640$ beats from
+$19$ patients unseen during training. At the $95\%$ target, marginal
+coverage is $0.985 \pm 0.004$ --- and the guarantee is carried almost entirely
+by normal beats: coverage falls to $0.266 \pm 0.198$ on supraventricular
+ectopic beats and to $0.831 \pm 0.200$ on the worst patient, down to
+$0.475$ for a single model. We then compare the three Mondrian taxonomies a
+clinical protocol may condition on --- patient group, predicted class, and their
+product. Conditioning on the class restores worst-class coverage to
+$0.948 \pm 0.003$, but the price is a deferral rate that rises from
+$0.111$ to $0.896$: with a base classifier at $95\%$ accuracy,
+conditional validity is attainable but not clinically usable, which we state as
+an explicit utility floor rather than as a limitation to be discovered after
+deployment. Conditioning on comorbidity-proxy groups, by contrast, changes
+nothing on MIT-BIH, because the coverage deficit does not live on that axis.
+Finally, evaluated on one fixed population of nine patients, the
+class-conditional guarantee that holds when calibration and test beats come from
+the same recordings ($0.962$ on class S) collapses to $0.711 \pm 0.256$
+when the calibration patients are ten other people, while marginal coverage
+moves only from $0.971$ to $0.966$ --- the standard beat-level protocol hides
+a $25$-point conditional failure behind a half-point marginal difference. Adding
+calibration beats does not repair it: minority-class coverage plateaus at
+$0.760$ once the ten available calibration patients are exhausted. Code and
+per-cell results are released so that the audit can be re-run on any ECG
+conformal system.
+\end{abstract}
+
+\begin{IEEEkeywords}
+conformal prediction, conditional coverage, Mondrian taxonomy, ECG arrhythmia
+classification, patient-level exchangeability, comorbidity, selective
+prediction, MIT-BIH
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{S}{plit} conformal prediction~\cite{vovk2005algorithmic,angelopoulos2023gentle}
+has become the standard way of attaching a formal reliability statement to a
+deep ECG classifier~\cite{vazquez2022conformal,folgado2025conformal}. Given a
+calibration set exchangeable with the test data, it returns prediction sets
+$C(X)$ such that $\mathbb{P}(Y \in C(X)) \geq 1-\alpha$, without any assumption
+on the model or on the data distribution. Our own previous work follows exactly
+this route, reporting $98.5\%$ empirical coverage at a $95\%$ target on
+MIT-BIH~\cite{sy2026conformal}.
+
+The guarantee is nevertheless \emph{marginal}: the probability is taken over the
+joint draw of calibration and test data. It says nothing about the coverage
+obtained on a given patient, on a given rhythm class, or on a given clinical
+subgroup --- and those are the only levels at which a cardiologist can act. A
+system that covers $98.5\%$ of beats overall while covering $27\%$ of
+supraventricular ectopic beats is, from a triage standpoint, not a safe system;
+it is a system whose guarantee is paid for by the beats nobody needed help with.
+
+This gap is not a defect of the theory. Exact conditional coverage
+$\mathbb{P}(Y \in C(X) \mid X = x) \geq 1-\alpha$ is known to be impossible in a
+distribution-free setting~\cite{vovk2012conditional,barber2021limits}: any
+procedure achieving it must return uninformative sets. What is achievable is
+coverage conditional on a \emph{finite taxonomy} --- Mondrian conformal
+prediction~\cite{vovk2005algorithmic} --- at a cost in efficiency that depends
+on the taxonomy and on how many calibration points populate each of its cells.
+The practical questions are therefore: which taxonomy does a clinical ECG
+protocol have to condition on, what does the conditioning cost in deferrals, and
+how much calibration data does each cell need? To our knowledge these questions
+have not been answered on ECG data with patient-disjoint calibration.
+
+We answer them empirically, in the exact setting a deployment would face. Our
+contributions are:
+
+\begin{enumerate}
+  \item \textbf{An audit protocol} for conditional conformal coverage in ECG
+  classification, crossing three Mondrian taxonomies (patient group, class,
+  group $\times$ class) with two splitting regimes (beat-level and
+  patient-level). It is model-agnostic and post-hoc: it re-uses cached
+  predictive distributions and needs no retraining.
+  \item \textbf{A diagnosis on MIT-BIH}: the marginal guarantee is satisfied
+  and simultaneously vacuous where it matters --- worst-class coverage
+  $0.266$, worst-patient coverage $0.831$, at a $95\%$ target.
+  \item \textbf{A quantified repair--cost trade-off}: class-conditional
+  calibration restores worst-class coverage to $0.948$ at the price of an
+  $0.896$ deferral rate, which we formulate as a clinical utility floor
+  linking base accuracy, target coverage and admissible deferral.
+  \item \textbf{Evidence that the calibration budget must be counted in
+  patients}: on a fixed evaluation population, replacing shared calibration
+  patients by disjoint ones costs $25$ points of minority-class coverage,
+  and adding beats from the available patients cannot buy them back. We turn
+  this into the sizing rule for the comorbidity strata of the multi-centre study
+  this work prepares.
+\end{enumerate}
+
+Because MIT-BIH carries no coded comorbidity, we use the drug therapy recorded
+in its headers as a documented proxy for comorbidity burden. This is a
+deliberate stand-in: the group definition is isolated in a single function, and
+substituting ICD-coded strata from MIMIC-IV-ECG changes that function and
+nothing else in the protocol.
+
+\section{Related work}
+\label{sec:related}
+
+\textbf{Conformal prediction in ECG.} Split conformal prediction has been
+applied to arrhythmia classification~\cite{vazquez2022conformal},
+to wearable-derived signals~\cite{folgado2025conformal}, and combined with
+evidential heads for triage~\cite{sy2026conformal}. These works report
+marginal coverage, and calibrate on beats drawn from the same recordings as the
+test beats; the conditional behaviour of the resulting sets is not examined.
+
+\textbf{Conditional and Mondrian conformal prediction.} Conditional validity
+given a finite taxonomy is obtained by calibrating a separate threshold in each
+category~\cite{vovk2005algorithmic,vovk2012conditional}. Label-conditional
+variants target class-wise coverage~\cite{sadinle2019least}, group-conditional
+variants target subgroup fairness~\cite{romano2020malice}, and clustered
+variants pool rare categories when per-cell calibration data are
+scarce~\cite{ding2023clustered}. The impossibility of exact
+feature-conditional coverage is established in~\cite{barber2021limits}. In
+between, guarantees hold over a declared class of covariate shifts or
+overlapping groups~\cite{gibbs2025conditional,jung2023batch} without splitting
+the calibration sample cell by cell: candidate remedies for the deficit reported
+here, not answers to what a deployed marginal guarantee hides.
+
+\textbf{Uncertainty and subgroup reliability in medical AI.} Calibration is
+known to degrade on minority subgroups even when aggregate metrics are
+excellent~\cite{guo2017calibration,ovadia2019can}, and evidential or Bayesian
+uncertainty scores are themselves heuristic~\cite{sensoy2018evidential,
+hullermeier2021aleatoric,abdar2021review}. Our contribution is orthogonal to the
+choice of uncertainty head: we ask what a distribution-free guarantee built on
+top of any such head does and does not promise, per patient and per stratum.
+
+\section{Problem setting}
+\label{sec:setting}
+
+\subsection{Split conformal prediction}
+
+Let $(X_i, Y_i)_{i=1}^{n}$ be calibration examples and $(X_{n+1}, Y_{n+1})$ a
+test example, with $Y \in \{1,\dots,K\}$. Let $s(x,c) \in \mathbb{R}$ be a
+non-conformity score, low when $c$ is plausible for $x$; we use the randomised
+adaptive score of APS/RAPS~\cite{romano2020classification,angelopoulos2021uncertainty},
+which accumulates the probability mass ranked above $c$ and adds a
+regularisation term penalising deep ranks. With
+$\hat q = \operatorname{Quantile}\!\big(\lceil (n+1)(1-\alpha)\rceil / n;\,
+\{s(X_i,Y_i)\}_{i=1}^n\big)$ and
+$C(x) = \{c : s(x,c) \leq \hat q\}$, exchangeability of the $n+1$ examples
+yields $\mathbb{P}(Y_{n+1} \in C(X_{n+1})) \geq 1-\alpha$. The set is forced to
+retain its top-ranked class when it would otherwise be empty, and we report the
+empty-set rate separately.
+
+\subsection{Mondrian taxonomies}
+
+Let $\kappa$ map an example to a category in a finite taxonomy
+$\mathcal{K}$. Calibrating one threshold $\hat q_\kappa$ per category over the
+calibration points of that category gives, for every $k \in \mathcal{K}$,
+\begin{equation}
+\mathbb{P}\big(Y_{n+1} \in C(X_{n+1}) \mid \kappa(X_{n+1},Y_{n+1}) = k\big)
+  \geq 1-\alpha .
+\label{eq:mondrian}
+\end{equation}
+We compare four taxonomies. \emph{Marginal} is the trivial one-cell taxonomy.
+\emph{Group} maps a beat to its patient's stratum $g$, which is observable at
+test time. \emph{Class} maps a beat to its own label, which is not observable at
+test time but is legitimate for calibration, and yields sets
+$C(x)=\{c: s(x,c)\le \hat q_c\}$ with class-wise coverage. \emph{Group $\times$
+class} conditions on both, which is what the clinical requirement ``95\%
+coverage for supraventricular beats \emph{in comorbid patients}'' actually
+demands.
+
+\subsection{The finite-sample floor}
+\label{sec:floor}
+
+Equation~\eqref{eq:mondrian} is empty when a cell has too few calibration
+points: $\lceil (n_k+1)(1-\alpha)\rceil / n_k \leq 1$ requires
+\begin{equation}
+n_k \;\geq\; \lceil 1/\alpha \rceil - 1 ,
+\label{eq:floor}
+\end{equation}
+i.e.\ $19$ calibration points per cell at $\alpha = 0.05$ and $9$ at
+$\alpha = 0.10$; below that, no finite threshold exists and the procedure must
+either return the full label set or fall back to a coarser cell. With
+$|\mathcal{G}|$ groups and $K$ classes, the group $\times$ class taxonomy has
+$|\mathcal{G}| \cdot K$ cells to populate, and the rarest arrhythmia in the
+rarest stratum sets the calibration budget.
+
+\subsection{Exchangeability is a patient-level assumption}
+\label{sec:exchangeability}
+
+Beats of one recording are not exchangeable with beats of another: morphology,
+lead placement and rhythm are patient-specific. When calibration and test beats
+come from the same recordings --- the usual protocol when a beat-level random
+split is applied to MIT-BIH --- exchangeability holds by construction, and the
+reported coverage measures how well the system generalises \emph{within} known
+patients. A deployment faces new patients, so the relevant unit of the split is
+the patient. We quantify the difference in Section~\ref{sec:results-exch}.
+
+\section{Experimental protocol}
+\label{sec:protocol}
+
+\subsection{Data and patient strata}
+
+We use the MIT-BIH Arrhythmia Database~\cite{moody2001impact,goldberger2000physiobank}
+with the AAMI five-class convention~\cite{dechazal2004automatic}. The
+segmentation, the class mapping and the record-disjoint partition are those of
+our previous conformal study~\cite{sy2026conformal}: $29$ records for
+training, and $19$ further records --- $29\,640$ beats --- never seen during
+training, which form the pool used here. All calibration/test splits below are
+drawn inside that pool, so no model ever sees a beat it was trained on.
+
+MIT-BIH headers record the patient's age, sex and the drug therapy in force
+during the recording. We derive four patient-level taxonomies: sex, age band
+($<60$, $\geq 60$), \emph{therapy burden} (no therapy, monotherapy,
+polytherapy, counted in distinct therapeutic classes) and cardiac-glycoside
+therapy. Therapy burden is our comorbidity proxy: digoxin, diuretics,
+beta-blockers, nitrates, antiarrhythmics and anticoagulants index cardiovascular
+disease, while phenytoin and allopurinol index non-cardiovascular chronic
+disease. Table~\ref{tab:groups} gives the resulting strata. The proxy is
+imperfect by construction --- treatment is not diagnosis --- and
+Section~\ref{sec:discussion} states what it can and cannot support.
+
+\begin{table}[t]
+\caption{Patient strata over the $19$ held-out MIT-BIH records.}
+\label{tab:groups}
+\centering\footnotesize
+\input{tables/tab_groups}
+\end{table}
+
+\subsection{Models}
+
+We re-use the ten classifiers of~\cite{sy2026conformal}: a generic
+four-block 1-D CNN with either an evidential (Dirichlet) head or a softmax head,
+trained with five seeds each. The backbone is explicitly not a contribution;
+keeping it fixed isolates the effect of the conformal taxonomy. Held-out
+accuracy is $0.942$--$0.958$ (evidential) and $0.944$--$0.961$ (softmax).
+Predictive distributions are cached once, and the whole audit runs on CPU from
+that cache.
+
+\subsection{Splitting regimes and metrics}
+
+Three regimes are used: the \emph{official} split of the source study
+(calibration = the $8$ validation records, test = the $11$ test records);
+\emph{beat-level} random splits, which share patients between calibration and
+test; and \emph{patient-level} random splits, optionally stratified so that
+every group has at least one calibration and one test patient. Random regimes
+use $200$ draws per model, seed, target level and taxonomy. Sections~\ref{sec:results-exch}
+and~\ref{sec:results-size} additionally use a \emph{fixed} evaluation
+population --- nine patients reserved once and for all, the ten others forming
+the calibration pool --- so that the only quantity varying across draws is the
+calibration set.
+
+We report empirical coverage, average set size, deferral rate (set size
+$\geq 2$, the escalation signal of the triage rule), and the worst coverage over
+classes, over patients and over group $\times$ class cells. Cells with fewer
+than $20$ test beats are excluded from worst-case statistics, since a rate
+estimated on fewer points is not informative; the exclusion is symmetric across
+methods. Unless stated otherwise, results are given at $\alpha = 0.05$ and
+aggregated as mean $\pm$ standard deviation over the five seeds.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{The marginal guarantee holds, and hides}
+\label{sec:results-anatomy}
+
+On the official split, the evidential system covers $0.985 \pm 0.004$ of
+held-out beats at a $95\%$ target: the guarantee is satisfied, and even
+conservative. Fig.~\ref{fig:anatomy} decomposes that number.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_anatomy.pdf}
+\caption{Anatomy of the marginal guarantee (evidential head, official split,
+$\alpha=0.05$; bars are means over five seeds, whiskers their standard
+deviation). Dashed line: nominal $1-\alpha$. Dotted line: realised marginal
+coverage. The guarantee is carried by class N and by the large recordings.}
+\label{fig:anatomy}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Per-class coverage on the official split (evidential head,
+$\alpha=0.05$). Class F has two test beats and class Q none; the F row is
+reported for completeness and is not evaluable.}
+\label{tab:perclass}
+\centering\footnotesize
+\input{tables/tab_perclass}
+\end{table}
+
+Coverage of normal beats is $1.000$, while supraventricular ectopic beats
+(class S) are covered $0.266 \pm 0.198$ of the time and ventricular beats
+$0.919 \pm 0.091$ (Table~\ref{tab:perclass}). Per patient, coverage ranges
+from $0.831 \pm 0.200$ on the worst record to $1.000$ on several others; for
+a single model the worst record falls to $0.475$. Two structural facts
+explain this. First, normal beats make up $95\%$ of the official test half
+and $92\%$ of the held-out pool, so the marginal quantile is essentially the
+quantile of the normal-beat score distribution.
+Second, the deferral budget is spent unevenly: averaged over the five seeds,
+the deferral rate ranges from $0.021$ to $0.742$ across the eleven test
+patients, so the patients whose beats are hard absorb both the abstentions and
+the misses --- record 107 defers $74\%$ of its beats and is still covered
+only $0.834$ of the time, against $0.985$ marginally.
+
+\subsection{Which conditioning repairs what, and at what price}
+\label{sec:results-price}
+
+Table~\ref{tab:official} reports the four taxonomies on the official split and
+Table~\ref{tab:conditioning} over $200$ stratified patient-level splits;
+Fig.~\ref{fig:price} plots the trade-off.
+
+\begin{table*}[t]
+\caption{Taxonomies on the official split ($\alpha=0.05$, therapy-burden
+groups; mean $\pm$ s.d.\ over five seeds).}
+\label{tab:official}
+\centering\scriptsize
+\input{tables/tab_official}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Taxonomies over $200$ stratified patient-level splits
+($\alpha=0.05$, therapy-burden groups; mean $\pm$ s.d.\ over seeds and draws).}
+\label{tab:conditioning}
+\centering\scriptsize
+\input{tables/tab_conditioning}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_price.pdf}
+\caption{The price of conditional validity: worst-class coverage against
+deferral rate, over $200$ patient-level splits ($\alpha=0.05$). Conditioning
+on the class moves the system from the bottom-left (useful, unfair) to the
+top-right (fair, unusable). Conditioning on the comorbidity-proxy group does not
+move it at all.}
+\label{fig:price}
+\end{figure*}
+
+Three findings stand out. \emph{(i)} Group conditioning is inert: worst-group
+coverage is $0.968 \pm 0.033$ with the marginal taxonomy and
+$0.968 \pm 0.034$ with the group taxonomy, and worst-class coverage is
+unchanged ($0.203$ vs.\ $0.201$). On MIT-BIH the coverage deficit simply
+does not live on the therapy axis, and a group-conditional procedure calibrated
+there buys nothing. \emph{(ii)} Class conditioning repairs the deficit:
+worst-class coverage rises to $0.948 \pm 0.003$ on the official split, and
+class-S coverage from $0.266$ to $0.976$. \emph{(iii)} The repair is
+expensive: average set size goes from $1.14$ to $2.10$ and the deferral
+rate from $0.111$ to $0.896$. Adding the group axis on top of the class axis
+neither helps nor hurts on average, but it moves $10$ of the $15$
+group $\times$ class cells below the finite-sample floor~\eqref{eq:floor}, which
+forces a fallback to the coarser class threshold.
+
+The last point is the practically important one. With a base classifier at
+$95\%$ accuracy, a $95\%$ class-conditional guarantee requires escalating
+roughly nine beats out of ten to a human reader. Writing $a$ for base accuracy
+and $d$ for the deferral a service can absorb, a conformal triage system is
+usable only if the target $1-\alpha$ is reachable within that budget; on our
+data the class-conditional target of $0.95$ is reachable only at
+$d \approx 0.9$, far above any plausible clinical budget. The conclusion is not
+that conformal prediction fails, but that \emph{conditional} validity is a
+requirement on the base model, not a post-hoc wrapper: minority-class accuracy
+has to improve before a conditional guarantee becomes affordable.
+
+\subsection{Exchangeability: patients, not beats}
+\label{sec:results-exch}
+
+Two experiments separate the effect of the splitting unit from everything else.
+
+First, over $200$ draws, beat-level and patient-level splits give the same
+mean realised coverage ($0.9795$ vs.\ $0.9797$) but not the same spread: the
+standard deviation doubles, from $0.0050$ to $0.0104$, i.e.\ the variance of
+realised coverage is multiplied by $4.4$ for the evidential head and by
+$8.3$ for the softmax head (Fig.~\ref{fig:exchange}a). A beat-level protocol
+therefore reports a number that is both correct on average and measured under an
+optimistic dependence structure.
+
+Second --- and this is the substantive finding --- we hold the evaluation
+population fixed and change only \emph{who} calibrates
+(Table~\ref{tab:shared}, Fig.~\ref{fig:exchange}b). When the calibration beats
+come from the evaluation patients themselves, class-conditional calibration
+delivers exactly what it promises on the minority class: class-S coverage
+$0.962 \pm 0.024$. When the same procedure is calibrated on ten different
+patients, class-S coverage falls to $0.711 \pm 0.256$ --- $0.836$ for the
+evidential head, $0.586$ for the softmax head --- and the guarantee is missed
+in the majority of draws, this despite the disjoint arm using \emph{more}
+calibration beats on average ($8975$ against $5867$). Marginal coverage, meanwhile, barely registers the
+change: $0.971$ against $0.966$. The conditional failure caused by
+patient-level non-exchangeability is thus invisible to the metric the literature
+reports, and it is large.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_exchange.pdf}
+\caption{Exchangeability audit, $\alpha=0.05$. (a) Realised marginal coverage
+over $200$ draws, evidential head: same mean, twice the spread. (b) Class-S
+coverage of class-conditional sets on one \emph{fixed} evaluation population of
+nine patients, ten models pooled, according to whether the calibration beats come
+from those same patients or from ten other people.}
+\label{fig:exchange}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{Same evaluation patients, different calibration patients
+($\alpha=0.05$, $200$ draws, ten models).}
+\label{tab:shared}
+\centering\scriptsize
+\input{tables/tab_shared}
+\end{table*}
+
+\subsection{Adding beats does not buy conditional validity}
+\label{sec:results-size}
+
+If the deficit came from a small calibration set, more data would close it. It
+does not. On the same fixed evaluation population, we grow the calibration pool
+from one to ten patients (Table~\ref{tab:samplesize}, Fig.~\ref{fig:samplesize}).
+Marginal coverage is flat throughout ($0.965 \to 0.966$): it is insensitive to
+the calibration budget, which is another way of saying it measures nothing about
+the hard cases. Class-S coverage climbs from $0.347$ with a single
+calibration patient to $0.760 \pm 0.186$, and then stops --- the last three
+patients, and the last $60$ calibration S beats, add $0.008$. A control that
+draws the \emph{same} per-class beat budget from all ten pool patients tracks
+the patient curve within $0.02$, so the plateau is not a beat-count effect: it
+is the ceiling imposed by the diversity of the ten available calibration
+patients. At full budget, per-model class-S coverage ranges from $0.551$ to
+$0.984$ and $6$ of the $10$ models sit below the nominal level, so which
+side of the guarantee a deployment lands on is decided by the calibration
+population and by the training seed, not by the procedure.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_samplesize.pdf}
+\caption{Calibration budget on the fixed evaluation set ($\alpha=0.05$, ten
+models pooled, $100$ draws). Left: class-S coverage against the number of
+calibration patients, with a control at matched beat budget; shaded bands are
+the 10th--90th percentiles. Right: per-model class-S coverage once the whole
+pool is used.}
+\label{fig:samplesize}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{Realised coverage on the fixed evaluation set against the number of
+calibration patients $m$ (ten models, $\alpha=0.05$). ``Cells $<$ floor'' counts
+calibration classes that are non-empty but below the finite-sample
+floor~\eqref{eq:floor}.}
+\label{tab:samplesize}
+\centering\footnotesize
+\input{tables/tab_samplesize}
+\end{table*}
+
+Two consequences for a multi-centre protocol follow. The finite-sample
+floor~\eqref{eq:floor} is a necessary condition, not a sufficient one: at
+$m=10$ every reported cell is above it, and the guarantee still fails. And a
+calibration set must be sized by the number of \emph{distinct patients} that
+contribute each stratum; on MIT-BIH, ten patients are demonstrably not enough
+for a rare class. We cannot establish the number that would suffice --- the
+database offers $19$ held-out patients in total --- which is itself the
+argument for fixing the audit before the multi-centre data arrive rather than
+after.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{What this changes for a clinical conformal system}
+
+A reported marginal coverage is not evidence of clinical reliability; it is
+evidence about the majority class. Three reporting rules follow from
+Section~\ref{sec:results}, and all three are cheap --- they need no retraining,
+only cached predictive distributions and the audit released with this paper.
+\emph{(i)} Report per-class and per-patient coverage next to the headline
+number. \emph{(ii)} Calibrate and evaluate on disjoint patients: a beat-level
+split answers the question ``how well does this system generalise inside
+recordings it already knows'', which is not the deployment question.
+\emph{(iii)} If a conditional guarantee is claimed, report its deferral cost in
+the same table, because that is where the guarantee is actually paid for. Our
+own previous work~\cite{sy2026conformal} satisfies none of the three,
+and the present audit is in that sense first of all a correction of it.
+
+\subsection{Limitations}
+
+The comorbidity axis is a proxy: MIT-BIH records drug therapy, not diagnoses,
+and treatment is neither specific nor complete as an indicator of comorbidity.
+The finding that group conditioning is inert therefore concerns \emph{this
+proxy on this database}, and cannot be extrapolated to ICD-coded comorbidity
+strata; it is precisely why the protocol, not the conclusion, is the deliverable
+here. The held-out pool contains $19$ patients, which bounds the resolution
+of any patient-level statement and makes worst-case statistics on small strata
+noisy; in particular, the plateau of Section~\ref{sec:results-size} shows that
+ten calibration patients are insufficient, but the data cannot tell us how many
+would suffice. Classes F and Q are too rare in the held-out records to be
+evaluated at all, so the class-conditional results concern N, S and V. The
+prediction sets use the randomised APS/RAPS score, so a single beat's set
+depends on a random draw; all reported quantities are averages over $200$
+draws or five seeds. Finally, the base models are those of a previous study and
+were not retrained; a stronger minority-class classifier would move the
+trade-off of Section~\ref{sec:results-price}, which is exactly the point being
+made.
+
+\subsection{Transfer to comorbidity strata}
+
+The \emph{audit} carries over to MIMIC-IV-ECG~\cite{gow2023mimicivecg} with a
+single change --- ICD-coded cardiovascular and non-communicable disease strata
+replace therapy burden --- because it consumes only cached predictive
+distributions and one group label per patient. The \emph{classifier} does not:
+MIMIC-IV-ECG provides ten-second twelve-lead recordings with machine-generated
+reports, not beat annotations, so the AAMI five-class task and the models
+re-used here do not transfer and a label pipeline and retraining are required
+first. What the transfer buys is the resource MIT-BIH cannot supply, and which
+Section~\ref{sec:results-size} shows to be the binding one: hundreds of
+patients per stratum instead of a handful. The calibration budget is then
+applied per stratum, with the finite-sample floor~\eqref{eq:floor} determining
+the rarest admissible cell. Two design
+choices follow from the results above: calibration must be sized in patients per
+stratum rather than in beats, and the group $\times$ class taxonomy must be
+declared with a documented fallback for cells below the floor, since it is those
+cells --- rare arrhythmias in comorbid patients --- that the clinical
+requirement actually names.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We audited what a conformal coverage guarantee delivers on ECG data once one
+stops averaging. At a $95\%$ target, a system covering $98.5\%$ of beats
+covers $27\%$ of supraventricular ectopic beats and $83\%$ of its worst
+patient. Conditioning on the class repairs this, at the cost of deferring
+$90\%$ of beats. Conditioning on a comorbidity proxy repairs nothing, because
+on this database the deficit is not on that axis. And on a fixed evaluation
+population, calibrating on ten other patients rather than on the test patients
+themselves costs $25$ points of minority-class coverage while moving marginal
+coverage by half a point --- a failure that no amount of additional calibration
+beats removes. Conditional validity is thus less a post-hoc calibration question
+than a joint requirement on the base model and on the calibration
+\emph{population} --- a requirement that must be counted in patients, and
+declared before the multi-centre data arrive rather than after.
+
+\section*{Acknowledgment}
+
+The authors used a large language model as a coding and writing assistant; all
+experiments, numbers and claims were produced by the released code and verified
+by the authors.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references_ecg_uncertainty}
+
+\end{document}

@@ -1,0 +1,569 @@
+\chapter{Introduction à la calibration des modèles}
+\label{chap:intro_calibration}
+\index{calibration}\index{fiabilité}\index{diagramme de fiabilité}
+\index{score propre}\index{Brier}\index{netteté}\index{résolution}
+\index{ECE}\index{surconfiance}
+
+\intuition{Un modèle bien calibré tient ses promesses : parmi tous les
+battements qu'il annonce « ventriculaires à $80\,\%$ », environ $80\,\%$ le sont
+réellement. Le \autoref{chap:softmax_crossentropy} a montré que le softmax
+produit un nombre entre $0$ et $1$ ; rien ne garantit que ce nombre soit une
+\emph{fréquence} honnête. La calibration est précisément l'exigence que
+probabilité annoncée et fréquence observée coïncident. Ce chapitre pose la
+définition, montre qu'elle est \emph{indépendante} de l'exactitude, et révèle
+qu'un bon score probabiliste se décompose en deux vertus antagonistes :
+\emph{fiabilité} (dire vrai) et \emph{netteté} (oser s'engager).}
+
+\section{Intuition et motivation}
+\label{sec:intro_calibration:intuition}
+
+L'histoire de la calibration commence en météorologie. Lorsqu'un prévisionniste
+annonce « $30\,\%$ de risque de pluie », comment juger s'il a raison ? Aucun jour
+pris isolément ne tranche : il pleut ou il ne pleut pas. La réponse est
+\emph{fréquentiste et agrégée} : sur l'ensemble des jours où il a annoncé
+$30\,\%$, il doit avoir plu environ $30\,\%$ du temps. C'est ce contrat, et rien
+d'autre, que l'on appelle calibration.
+
+\idee{La calibration est une propriété de \emph{cohérence entre le discours et
+les faits}, évaluée sur des \emph{groupes} de prédictions partageant la même
+confiance annoncée. Elle ne dit rien de la qualité individuelle d'une prédiction
+\textemdash{} c'est à la fois sa force (elle est vérifiable empiriquement) et sa
+limite (elle ne garantit rien pour \emph{votre} patient).}
+
+L'enjeu est décisionnel. Dès qu'une probabilité alimente une décision
+\textemdash{} déclencher une alarme, orienter vers un cardiologue, s'abstenir et
+déférer à un humain (\autoref{chap:selective_classification}) \textemdash{} un
+seuil est appliqué. Si le modèle est surconfiant, un seuil « $\hp\ge0{,}9$ »
+laissera passer bien plus d'erreurs que les $10\,\%$ escomptés, et le protocole
+clinique bâti dessus sera faux. \citet{guo2017calibration} ont montré que les
+réseaux profonds modernes sont massivement surconfiants, alors même que leur
+exactitude progressait : la précision et l'honnêteté ont divergé.
+
+\section{Un exemple concret}
+\label{sec:intro_calibration:exemple}
+
+Un classifieur d'ECG traite $1000$ battements et en annonce $200$ comme
+ventriculaires « avec confiance $0{,}95$ ». Si le modèle est calibré, on doit en
+compter environ $190$ réellement ventriculaires. On en trouve $150$ : la
+fréquence réelle est $0{,}75$, très en deçà des $0{,}95$ promis. Le modèle est
+\emph{surconfiant} de $20$ points sur ce groupe. Un protocole qui aurait accepté
+sans relecture humaine toute prédiction au-dessus de $0{,}9$ subit donc un taux
+d'erreur de $25\,\%$ au lieu des $5\,\%$ annoncés \textemdash{} un écart
+inacceptable en clinique.
+
+\section{Cadre formel et définitions}
+\label{sec:intro_calibration:formel}
+
+\begin{definition}[Calibration de confiance]
+\label{def:intro_calibration:calibration}
+Soit un classifieur produisant une prédiction $\hy(\vx)=\argmax_k\hp_k(\vx)$ et
+une \emph{confiance} $\hat c(\vx)=\max_k\hp_k(\vx)$. Le modèle est
+\emph{parfaitement calibré (en confiance)} si
+\begin{equation}
+  \prob\bigl(\hy=y \,\big|\, \hat c=c\bigr)=c,
+  \qquad\text{pour tout } c\in[0,1]
+  \label{eq:intro_calibration:calibration}
+\end{equation}
+(presque sûrement en $c$). Autrement dit, parmi les entrées où la confiance
+annoncée vaut $c$, la proportion de prédictions correctes est exactement $c$.
+\end{definition}
+
+Cette définition ne porte que sur la classe prédite. Deux exigences plus fortes
+existent, de plus en plus contraignantes.
+
+\begin{definition}[Calibration par classe et calibration forte]
+\label{def:intro_calibration:forte}
+Le modèle est \emph{calibré par classe} (\emph{classwise}) si pour tout $k$
+\begin{equation}
+  \prob\bigl(y=k \,\big|\, \hp_k=p\bigr)=p,\qquad \forall p\in[0,1].
+  \label{eq:intro_calibration:classwise}
+\end{equation}
+Il est \emph{fortement} (ou \emph{distributionnellement}) calibré si le vecteur
+entier est honnête :
+\begin{equation}
+  \prob\bigl(y=k \,\big|\, \hp=\vp\bigr)=p_k,
+  \qquad \forall \vp\in\Simplex^{K-1},\ \forall k.
+  \label{eq:intro_calibration:forte}
+\end{equation}
+\end{definition}
+
+\begin{remarque}
+Ces trois notions sont emboîtées : forte $\Rightarrow$ par classe $\Rightarrow$
+en confiance. La réciproque est fausse. La calibration en confiance est la plus
+faible mais la plus utilisée en pratique, car c'est elle que mesure l'ECE usuel
+(\autoref{chap:mesures_calibration}) et elle suffit aux décisions fondées sur
+un seuil de confiance. \citet{kull2019dirichlet} plaident pour la calibration par
+classe, plus exigeante et plus pertinente en multiclasse déséquilibré.
+\end{remarque}
+
+\attention{Conditionner sur $\hat c=c$ est délicat : la confiance est une variable
+\emph{continue}, l'événement $\{\hat c=c\}$ est de probabilité nulle. En pratique
+on \emph{discrétise} en intervalles (\emph{bins}), ce qui introduit un biais
+d'estimation étudié au \autoref{chap:mesures_calibration}.}
+
+\section{Développements mathématiques et démonstrations}
+\label{sec:intro_calibration:maths}
+
+\subsection{Calibration n'est pas exactitude}
+
+Le point conceptuel le plus important du chapitre : les deux qualités sont
+\emph{orthogonales}.
+
+\begin{proposition}[Le prédicteur de taux de base est parfaitement calibré]
+\label{prop:intro_calibration:baserate}
+Soit un problème binaire de prévalence $\pi=\prob(y=1)$. Le modèle constant qui
+prédit $\hp(\vx)=\pi$ pour \emph{toute} entrée $\vx$ est parfaitement calibré,
+bien qu'il n'utilise aucune information sur $\vx$ et soit donc totalement
+inutile pour discriminer.
+\end{proposition}
+
+\begin{proof}
+La confiance annoncée ne prend qu'une valeur, $\pi$. L'événement conditionnant
+est donc l'ensemble de l'espace, et
+$\prob(y=1\given\hp=\pi)=\prob(y=1)=\pi$. La condition
+\eqref{eq:intro_calibration:classwise} est vérifiée exactement.
+\end{proof}
+
+\idee{Un modèle peut donc être parfaitement calibré \emph{et} sans valeur. La
+calibration seule ne suffit jamais : il faut lui adjoindre la \emph{netteté}
+(\emph{sharpness}), c'est-à-dire la capacité à produire des probabilités
+\emph{éloignées} du taux de base. Réciproquement, un modèle très exact peut être
+mal calibré (le softmax surconfiant du \autoref{chap:softmax_crossentropy}) :
+il classe bien mais ment sur sa confiance.}
+
+\subsection{Scores propres}
+
+Pour évaluer \emph{conjointement} les deux vertus, on utilise des scores propres.
+
+\begin{definition}[Score propre]
+\label{def:intro_calibration:propre}
+Une fonction de score $S(\vp,y)$ (à minimiser) est un \emph{score propre} si,
+pour toute vraie distribution $\vq$,
+\begin{equation}
+  \E_{y\sim\vq}\bigl[S(\vq,y)\bigr]\ \le\ \E_{y\sim\vq}\bigl[S(\vp,y)\bigr]
+  \qquad\forall\vp\in\Simplex^{K-1},
+  \label{eq:intro_calibration:propre}
+\end{equation}
+et \emph{strictement propre} si l'égalité n'a lieu que pour $\vp=\vq$.
+\end{definition}
+
+\noindent
+Autrement dit : annoncer la vérité est la stratégie optimale ; tricher ne paie
+jamais. Les deux scores propres canoniques sont le \emph{score logarithmique}
+$S_{\log}(\vp,y)=-\log p_y$ (l'entropie croisée du
+\autoref{chap:softmax_crossentropy}) et le \emph{score de Brier}
+$S_{\mathrm{B}}(\vp,y)=\sum_k(p_k-\one\{y=k\})^2$.
+
+\begin{proposition}[Le score logarithmique est strictement propre]
+\label{prop:intro_calibration:logpropre}
+$S_{\log}$ est strictement propre.
+\end{proposition}
+
+\begin{proof}
+$\E_{y\sim\vq}[S_{\log}(\vp,y)]=-\sum_k q_k\log p_k$, qui est l'entropie croisée
+$\Ent(\vq,\vp)$. Or $\Ent(\vq,\vp)=\Ent(\vq)+\KL{\vq}{\vp}$
+(\autoref{prop:entropie_information:croisee}). Le premier terme ne dépend pas de
+$\vp$ ; le second est positif et nul si et seulement si $\vp=\vq$ par l'inégalité
+de Gibbs. Le minimum est donc atteint uniquement en $\vp=\vq$.
+\end{proof}
+
+\attention{Entraîner par entropie croisée revient donc à optimiser un score
+strictement propre, dont l'optimum \emph{est} la distribution vraie, donc un
+modèle calibré. Pourquoi les réseaux sont-ils alors mal calibrés ? Parce qu'on
+n'atteint jamais cet optimum : capacité finie, surapprentissage, régularisation
+et arrêt prématuré déplacent la solution. La surconfiance est un artefact
+d'optimisation et de généralisation, pas de la perte elle-même.}
+
+\subsection{Décomposition de Murphy : fiabilité, résolution, incertitude}
+
+Le score de Brier se décompose exactement en trois termes interprétables, ce qui
+formalise la tension calibration/netteté.
+
+\begin{theoreme}[Décomposition de Murphy du score de Brier]
+\label{thm:intro_calibration:murphy}
+Cas binaire. Soit $n$ prédictions prenant $M$ valeurs distinctes $p_1,\dots,p_M$,
+la valeur $p_k$ étant annoncée $n_k$ fois, avec fréquence observée
+$\bar o_k$ dans ce groupe ; soit $\bar o$ la fréquence globale. Alors
+\begin{equation}
+  \underbrace{\frac1n\sum_{i=1}^n(\hp_i-y_i)^2}_{\text{Brier}}
+  =\underbrace{\sum_{k}\frac{n_k}{n}(p_k-\bar o_k)^2}_{\text{fiabilité }(\downarrow)}
+  -\underbrace{\sum_{k}\frac{n_k}{n}(\bar o_k-\bar o)^2}_{\text{résolution }(\uparrow)}
+  +\underbrace{\bar o(1-\bar o)}_{\text{incertitude}}.
+  \label{eq:intro_calibration:murphy}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+Regroupons les indices par valeur annoncée. Dans le groupe $k$, l'identité
+classique $\sum_{i\in k}(a-y_i)^2=n_k(a-\bar o_k)^2+\sum_{i\in k}(y_i-\bar o_k)^2$
+appliquée à $a=p_k$ donne, en sommant sur $k$ et en divisant par $n$,
+\[
+  \text{Brier}=\sum_k\frac{n_k}{n}(p_k-\bar o_k)^2
+  +\sum_k\frac{n_k}{n}\,\bar o_k(1-\bar o_k),
+\]
+où l'on a utilisé $\sum_{i\in k}(y_i-\bar o_k)^2=n_k\bar o_k(1-\bar o_k)$, valable
+car $y_i\in\{0,1\}$. Il reste à vérifier, en posant $w_k=n_k/n$,
+\[
+  \sum_k w_k\,\bar o_k(1-\bar o_k)=\bar o(1-\bar o)-\sum_k w_k(\bar o_k-\bar o)^2 .
+\]
+En effet le membre de droite vaut
+$\bar o-\bar o^2-\bigl[\sum_k w_k\bar o_k^2-2\bar o\sum_k w_k\bar o_k+\bar o^2\bigr]
+=\bar o-\sum_k w_k\bar o_k^2$, puisque $\sum_k w_k\bar o_k=\bar o$ ; et le membre
+de gauche vaut $\sum_k w_k\bar o_k-\sum_k w_k\bar o_k^2=\bar o-\sum_k w_k\bar o_k^2$.
+Les deux coïncident, d'où \eqref{eq:intro_calibration:murphy}.
+\end{proof}
+
+\idee{Lecture de \eqref{eq:intro_calibration:murphy} :
+\textbf{fiabilité} $=$ écart moyen entre promesse et réalité, c'est exactement la
+\emph{mauvaise} calibration (à minimiser, nulle si parfaitement calibré) ;
+\textbf{résolution} $=$ à quel point les groupes s'écartent du taux de base,
+c'est la \emph{netteté} (à maximiser, elle entre avec un signe moins) ;
+\textbf{incertitude} $=$ variance intrinsèque des étiquettes, indépendante du
+modèle \textemdash{} c'est l'aléatorique, plancher incompressible, écho direct du
+risque de Bayes (\autoref{thm:classification_regression:bayesopt}).}
+
+\begin{corollaire}[Principe de netteté sous contrainte de calibration]
+\label{cor:intro_calibration:sharpness}
+Le prédicteur de taux de base (\autoref{prop:intro_calibration:baserate}) a une
+fiabilité nulle \emph{et} une résolution nulle : son Brier vaut exactement
+l'incertitude $\bar o(1-\bar o)$. Améliorer un modèle calibré consiste donc
+uniquement à augmenter sa résolution.
+\end{corollaire}
+
+\noindent
+D'où la maxime opératoire, due à Gneiting et Raftery : \emph{maximiser la netteté
+sous contrainte de calibration}. On ne sacrifie jamais l'honnêteté pour
+l'audace, ni l'inverse.
+
+\section{Illustrations et exemples numériques}
+\label{sec:intro_calibration:exemples}
+
+\subsection{Le diagramme de fiabilité}
+
+L'outil visuel central trace, par intervalle de confiance, l'exactitude observée
+contre la confiance moyenne annoncée. La calibration parfaite est la diagonale.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\linewidth,height=5.6cm,
+  xlabel={confiance annoncée},ylabel={exactitude observée},
+  xmin=0.5,xmax=1,ymin=0.4,ymax=1,
+  ticklabel style={font=\scriptsize},
+  legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
+  grid=major,grid style={black!12}]
+\addplot[gray,dashed,thick] coordinates {(0.5,0.5)(1,1)};
+\addlegendentry{calibration parfaite}
+\addplot[ybar,bar width=9pt,fill=blue!30,draw=blue!60!black]
+  coordinates {(0.55,0.52)(0.65,0.58)(0.75,0.64)(0.85,0.71)(0.95,0.82)};
+\addlegendentry{modèle surconfiant}
+\end{axis}
+\end{tikzpicture}
+\caption{Diagramme de fiabilité d'un modèle surconfiant : les barres
+(exactitude observée) passent \emph{sous} la diagonale. L'écart vertical moyen,
+pondéré par l'effectif des intervalles, est l'ECE
+(\autoref{chap:mesures_calibration}).}
+\label{fig:intro_calibration:reliability}
+\end{figure}
+
+\subsection{Exemple chiffré}
+
+Le \autoref{tab:intro_calibration:bins} détaille le calcul sur $1000$
+prédictions réparties en cinq intervalles.
+
+\begin{table}[t]
+\centering
+\caption{Calcul de l'écart de calibration par intervalle. L'ECE est la moyenne
+des écarts $|{\text{acc}}-{\text{conf}}|$ pondérée par $n_b/n$.}
+\label{tab:intro_calibration:bins}
+\begin{tabular}{cccccc}
+\toprule
+intervalle & $n_b$ & confiance moy. & exactitude & écart & contribution\\
+\midrule
+$[0{,}5;0{,}6)$ & $100$ & $0{,}55$ & $0{,}52$ & $0{,}03$ & $0{,}003$\\
+$[0{,}6;0{,}7)$ & $150$ & $0{,}65$ & $0{,}58$ & $0{,}07$ & $0{,}011$\\
+$[0{,}7;0{,}8)$ & $200$ & $0{,}75$ & $0{,}64$ & $0{,}11$ & $0{,}022$\\
+$[0{,}8;0{,}9)$ & $250$ & $0{,}85$ & $0{,}71$ & $0{,}14$ & $0{,}035$\\
+$[0{,}9;1{,}0]$ & $300$ & $0{,}95$ & $0{,}82$ & $0{,}13$ & $0{,}039$\\
+\midrule
+\textbf{total} & $1000$ & & & & $\mathbf{0{,}110}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+L'ECE vaut $0{,}110$ : le modèle surestime sa justesse de $11$ points en
+moyenne. Notons que l'écart croît avec la confiance \textemdash{} signature
+typique de la surconfiance des réseaux profonds.
+
+\section{Algorithmes}
+\label{sec:intro_calibration:algos}
+
+\begin{algorithm}[H]
+\caption{Diagramme de fiabilité et ECE (calibration en confiance)}
+\label{algo:intro_calibration:ece}
+\KwIn{confiances $\{\hat c_i\}_{i=1}^n$, corrections $\{a_i\}$ avec
+$a_i=\one\{\hy_i=y_i\}$, nombre d'intervalles $B$}
+\KwOut{ECE et points du diagramme}
+partitionner $[0,1]$ en $B$ intervalles $I_1,\dots,I_B$ de largeur $1/B$\;
+$\mathrm{ECE}\leftarrow0$\;
+\For{$b=1$ \KwTo $B$}{
+  $S_b\leftarrow\{i:\hat c_i\in I_b\}$\;
+  \If{$S_b=\emptyset$}{\textbf{continuer}\;}
+  $\mathrm{conf}_b\leftarrow\frac{1}{|S_b|}\sum_{i\in S_b}\hat c_i$
+    \tcp*{confiance moyenne annoncée}
+  $\mathrm{acc}_b\leftarrow\frac{1}{|S_b|}\sum_{i\in S_b}a_i$
+    \tcp*{exactitude observée}
+  $\mathrm{ECE}\leftarrow\mathrm{ECE}
+    +\frac{|S_b|}{n}\bigl|\mathrm{acc}_b-\mathrm{conf}_b\bigr|$\;
+}
+\Return $\mathrm{ECE}$, $\{(\mathrm{conf}_b,\mathrm{acc}_b)\}_b$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} On regroupe les prédictions par niveau de
+confiance (ligne~4), puis on compare dans chaque groupe ce que le modèle
+\emph{promet} ($\mathrm{conf}_b$, ligne~7) à ce qu'il \emph{réalise}
+($\mathrm{acc}_b$, ligne~8). L'ECE (ligne~9) agrège ces écarts en pondérant par
+l'effectif, si bien qu'un intervalle presque vide ne domine pas le score. Les
+intervalles vides sont ignorés (ligne~5) pour éviter une division par zéro. Ce
+n'est qu'un \emph{estimateur} : sa sensibilité au choix de $B$ est analysée au
+\autoref{chap:mesures_calibration}.
+
+\section{Implémentation en Python}
+\label{sec:intro_calibration:code}
+
+On illustre les deux messages du chapitre : le calcul de l'ECE, et le fait
+qu'un modèle parfaitement calibré peut être inutile.
+
+\begin{lstlisting}[caption={ECE, et calibration sans netteté : le prédicteur de
+taux de base.},label={lst:intro_calibration:ece}]
+import numpy as np
+
+def ece(conf, correct, B=10):
+    """Expected Calibration Error par binning uniforme."""
+    conf, correct = np.asarray(conf), np.asarray(correct, float)
+    edges = np.linspace(0, 1, B + 1)
+    n, e = len(conf), 0.0
+    for b in range(B):
+        m = (conf > edges[b]) & (conf <= edges[b+1])
+        if m.sum() == 0:
+            continue                       # intervalle vide : ignore
+        e += m.sum() / n * abs(correct[m].mean() - conf[m].mean())
+    return e
+
+rng = np.random.default_rng(0)
+n = 10_000
+y = rng.binomial(1, 0.3, n)                # prevalence = 30%
+
+# --- Modele A : predicteur de taux de base (calibre mais sans nettete) ---
+pA = np.full(n, 0.3)
+brierA = np.mean((pA - y) ** 2)
+
+# --- Modele B : informatif mais surconfiant ---
+p_true = np.clip(0.3 + 0.4 * rng.normal(size=n), 0.01, 0.99)
+y2 = rng.binomial(1, p_true)               # etiquettes coherentes avec p_true
+pB = np.clip(p_true ** 0.5, 0.01, 0.99)    # deforme -> surconfiant
+brierB = np.mean((pB - y2) ** 2)
+
+print(f"A (taux de base) : Brier={brierA:.4f}  = incertitude {0.3*0.7:.4f}")
+print(f"B (informatif)   : Brier={brierB:.4f}")
+# A (taux de base) : Brier=0.2100  = incertitude 0.2100
+# B (informatif)   : Brier=0.1685
+
+# ECE du modele A : confiance = max(p,1-p) = 0.7, exactitude = 0.7 -> ~0
+confA = np.maximum(pA, 1 - pA)
+correctA = (y == (pA > 0.5).astype(int))
+print(f"ECE(A) = {ece(confA, correctA):.4f}")   # ~0.003 : parfaitement calibre
+\end{lstlisting}
+
+\noindent
+Le modèle A atteint un Brier \emph{exactement} égal au terme d'incertitude
+$\bar o(1-\bar o)=0{,}21$, conformément au
+\autoref{cor:intro_calibration:sharpness} : fiabilité et résolution toutes deux
+nulles. Son ECE est quasi nul \textemdash{} il est parfaitement calibré \emph{et}
+parfaitement inutile. Le modèle B, lui, obtient un meilleur Brier grâce à sa
+résolution, malgré une fiabilité dégradée. C'est bien la résolution, et non la
+calibration, qui porte la valeur informative.
+
+\section{Analyse, limites et variantes}
+\label{sec:intro_calibration:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Une garantie de groupe, jamais individuelle.} La calibration est
+  une moyenne conditionnelle. Elle ne dit rien sur une prédiction \emph{donnée},
+  et l'on peut être calibré globalement tout en étant systématiquement faux sur
+  un sous-groupe (biais d'équité). D'où la \emph{calibration multi-groupes} et,
+  pour des garanties par instance, la prédiction conforme
+  (\autoref{part:conformal}), qui offre une couverture valide \emph{à échantillon
+  fini} sans hypothèse de modèle.
+  \item \textbf{La calibration ne survit pas au décalage de distribution.} Une
+  température ajustée sur une validation en distribution ne vaut plus rien sous
+  décalage (\autoref{chap:distribution_shift}) : le modèle redevient surconfiant
+  là où c'est le plus dangereux, sur les données inhabituelles.
+  \item \textbf{L'ECE est un estimateur biaisé.} Le résultat dépend du nombre et
+  du type d'intervalles (uniformes ou équi-effectifs) ; l'ECE peut être rendu
+  artificiellement faible. Les variantes (ECE adaptatif, \emph{classwise} ECE,
+  KECE) et leurs biais sont traités au \autoref{chap:mesures_calibration}, et
+  l'estimation par histogramme remonte à \citet{naeini2015obtaining}.
+  \item \textbf{Calibration $\ne$ incertitude épistémique.} Recalibrer ajuste des
+  confiances \emph{en distribution} ; cela ne dote pas le modèle d'un moyen de
+  dire « entrée inconnue ». Il faut pour cela l'OOD (\autoref{part:ood}), le
+  bayésien (\autoref{part:bayes}) ou l'évidentiel (\autoref{part:edl}).
+  \item \textbf{Remèdes.} Post-hoc : température, Platt, isotonique, Dirichlet
+  \citep{kull2019dirichlet} \textemdash{} tous au
+  \autoref{chap:methodes_calibration}. Pendant l'entraînement : label smoothing,
+  \emph{focal loss}, ensembles profonds \citep{lakshminarayanan2017simple}, qui
+  améliorent simultanément exactitude et calibration.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:intro_calibration:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Un modèle plus exact est-il mieux calibré ? »] Non, les deux sont
+  indépendants (\autoref{prop:intro_calibration:baserate}).
+  \citet{guo2017calibration} montrent même que l'exactitude a progressé pendant
+  que la calibration se dégradait.
+  \item[« Puisque l'entropie croisée est un score propre, pourquoi recalibrer ? »]
+  Parce que l'optimum théorique du score propre n'est jamais atteint : capacité
+  finie, surapprentissage et régularisation éloignent la solution apprise de la
+  distribution vraie.
+  \item[« Recalibrer dégrade-t-il l'exactitude ? »] Avec la mise à l'échelle par
+  température, non : diviser les logits par $T>0$ ne change pas l'$\argmax$
+  (\autoref{chap:softmax_crossentropy}). D'autres méthodes (isotonique) peuvent
+  en revanche modifier les prédictions.
+  \item[« Sur quelles données calibrer ? »] Sur un jeu de validation
+  \emph{tenu à part}, jamais sur l'entraînement (le modèle y est presque parfait,
+  ce qui donnerait $T\approx1$) ni sur le test (fuite d'information).
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Un modèle est calibré lorsque sa confiance annoncée coïncide avec la fréquence
+empirique de succès. Trois niveaux existent, emboîtés : forte $\Rightarrow$ par
+classe $\Rightarrow$ en confiance. La calibration est \emph{indépendante} de
+l'exactitude : le prédicteur de taux de base est parfaitement calibré et sans
+valeur. Pour évaluer conjointement honnêteté et utilité, on utilise des scores
+propres (logarithmique, Brier), dont l'optimum est la distribution vraie ; la
+décomposition de Murphy sépare le Brier en fiabilité (mauvaise calibration, à
+minimiser), résolution (netteté, à maximiser) et incertitude (aléatorique,
+incompressible). D'où le principe directeur : \emph{maximiser la netteté sous
+contrainte de calibration}. Le diagramme de fiabilité et l'ECE en donnent une
+lecture empirique, dont les biais et les remèdes occupent la
+\autoref{part:calibration}.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Calibré $\Leftrightarrow$ « quand je dis $c$, j'ai raison $c$ fois sur
+  $1$ ».
+  \item Calibration $\perp$ exactitude : le taux de base est calibré et inutile.
+  \item Brier $=$ fiabilité $-$ résolution $+$ incertitude (Murphy).
+  \item Objectif : maximiser la netteté \emph{sous contrainte} de calibration.
+  \item L'entropie croisée est un score strictement propre ; la surconfiance
+  vient de l'optimisation, pas de la perte.
+  \item Garantie de groupe, jamais individuelle $\rightarrow$ conformel.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Confondre bonne exactitude et bonne calibration.
+  \item Calibrer sur le jeu d'entraînement (ou pire, sur le test).
+  \item Rapporter un ECE sans préciser le nombre et le type d'intervalles.
+  \item Croire qu'une calibration en distribution tient sous décalage ou sur
+  l'OOD.
+  \item Optimiser la calibration seule et obtenir un modèle plat et sans
+  résolution.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:intro_calibration:1}
+Montrer que le score de Brier binaire $S_{\mathrm{B}}(p,y)=(p-y)^2$ est
+strictement propre, en minimisant $\E_{y\sim\Bern(q)}[(p-y)^2]$ par rapport
+à~$p$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:intro_calibration:2}
+Un modèle annonce $0{,}9$ sur $400$ cas (dont $300$ corrects) et $0{,}6$ sur
+$600$ cas (dont $360$ corrects). Calculer l'ECE, puis les trois termes de la
+décomposition de Murphy \eqref{eq:intro_calibration:murphy}.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:intro_calibration:3}
+Montrer que la calibration forte \eqref{eq:intro_calibration:forte} implique la
+calibration par classe \eqref{eq:intro_calibration:classwise}, et donner un
+contre-exemple à la réciproque.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:intro_calibration:1}.}
+$\E[(p-y)^2]=q(p-1)^2+(1-q)p^2=p^2-2pq+q$. C'est une parabole convexe en $p$, de
+dérivée $2p-2q$, nulle en $p=q$, avec dérivée seconde $2>0$ : le minimum est
+atteint en $p=q$ et il est unique. Le score de Brier est donc strictement propre.
+\hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:intro_calibration:2}.}
+Groupe~1 : $p_1=0{,}9$, $n_1=400$, $\bar o_1=300/400=0{,}75$.
+Groupe~2 : $p_2=0{,}6$, $n_2=600$, $\bar o_2=360/600=0{,}60$.
+Fréquence globale : $\bar o=660/1000=0{,}66$.
+
+\emph{ECE} $=\frac{400}{1000}|0{,}75-0{,}9|+\frac{600}{1000}|0{,}60-0{,}6|
+=0{,}4\times0{,}15+0{,}6\times0=\mathbf{0{,}06}$.
+
+\emph{Fiabilité} $=0{,}4(0{,}9-0{,}75)^2+0{,}6(0{,}6-0{,}6)^2=0{,}4\times0{,}0225
+=0{,}009$.
+
+\emph{Résolution} $=0{,}4(0{,}75-0{,}66)^2+0{,}6(0{,}60-0{,}66)^2
+=0{,}4\times0{,}0081+0{,}6\times0{,}0036=0{,}00324+0{,}00216=0{,}0054$.
+
+\emph{Incertitude} $=0{,}66\times0{,}34=0{,}2244$.
+
+D'où Brier $=0{,}009-0{,}0054+0{,}2244=0{,}228$. Le second groupe est
+parfaitement calibré (il ne contribue pas à la fiabilité) mais contribue à la
+résolution : les deux qualités sont bien distinctes. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:intro_calibration:3}.}
+Supposons la calibration forte. Fixons $k$ et $p$, et conditionnons sur
+l'événement $\{\hp_k=p\}$, qui est la réunion des événements $\{\hp=\vp\}$ pour
+tous les $\vp$ de $k$-ième coordonnée $p$. Par la loi de l'espérance totale,
+\[
+  \prob(y=k\given\hp_k=p)=\E\bigl[\prob(y=k\given\hp)\,\big|\,\hp_k=p\bigr]
+  =\E[\hp_k\given\hp_k=p]=p,
+\]
+c'est-à-dire la calibration par classe. La réciproque est fausse : en $K=3$, un
+modèle qui n'émettrait que les deux vecteurs $(0{,}5,\ 0{,}3,\ 0{,}2)$ et
+$(0{,}5,\ 0{,}2,\ 0{,}3)$ à fréquences égales peut être correct classe par classe
+(chaque coordonnée est honnête après moyennage sur les deux vecteurs) sans que
+\emph{chaque} vecteur le soit conditionnellement, si les fréquences vraies des
+classes~2 et~3 sont identiques dans les deux cas. Le conditionnement par vecteur
+entier est strictement plus fin que le conditionnement coordonnée par
+coordonnée. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Peut-on estimer l'erreur de calibration sans binning, avec un estimateur
+  consistant et non biaisé ? \emph{Voir} \autoref{chap:mesures_calibration}.
+  \item Comment garantir la calibration \emph{simultanément} sur tous les
+  sous-groupes cliniquement pertinents (âge, sexe, comorbidités) sans exploser
+  la variance d'estimation ?
+  \item Comment maintenir la calibration sous décalage de distribution, sans
+  étiquettes de la distribution cible ? \emph{Voir}
+  \autoref{chap:distribution_shift}.
+  \item Existe-t-il des pertes d'entraînement qui optimisent directement le
+  compromis fiabilité/résolution, plutôt que de recalibrer après coup ?
+\end{itemize}
+
+\section*{Références}
+La notion de calibration et sa décomposition remontent à la littérature
+météorologique (Murphy, Gneiting et Raftery) ; le constat de surconfiance des
+réseaux profonds et la mise à l'échelle par température sont dus à
+\citet{guo2017calibration} ; l'estimation de l'ECE par binning à
+\citet{naeini2015obtaining} ; la calibration par classe et l'étalonnage de
+Dirichlet à \citet{kull2019dirichlet} ; les ensembles profonds comme
+référence conjointe exactitude/calibration à \citet{lakshminarayanan2017simple}.
+Les fondements des scores propres sont exposés par \citet{murphy2012machine}.

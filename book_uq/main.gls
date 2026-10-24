@@ -1,0 +1,25 @@
+\glossarysection[\glossarytoctitle]{\glossarytitle}\glossarypreamble
+\begin{theglossary}\glossaryheader
+\glsgroupheading{C}\relax \glsresetentrylist %
+\glossentry{calibration}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}%
+\glossentry{coverage}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}\glsgroupskip
+\glsgroupheading{D}\relax \glsresetentrylist %
+\glossentry{dirichlet}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}\glsgroupskip
+\glsgroupheading{I}\relax \glsresetentrylist %
+\glossentry{aleatoric}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}%
+\glossentry{epistemic}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}\glsgroupskip
+\glsgroupheading{S}\relax \glsresetentrylist %
+\glossentry{nonconformity}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}\glsgroupskip
+\glsgroupheading{V}\relax \glsresetentrylist %
+\glossentry{vacuity}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}\glsgroupskip
+\glsgroupheading{Ã}\relax \glsresetentrylist %
+\glossentry{exchangeability}{\glossaryentrynumbers{\relax 
+		\setentrycounter[]{page}\glsnumberformat{153}}}%
+\end{theglossary}\glossarypostamble

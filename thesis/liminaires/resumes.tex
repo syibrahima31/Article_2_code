@@ -1,0 +1,58 @@
+% Résumés (1700 caractères maximum, espaces compris) : langue principale
+% d'abord, langue secondaire ensuite.
+
+\begin{abstract}
+  Les classifieurs ECG fondés sur l'apprentissage profond atteignent des
+  exactitudes élevées mais ne disent pas ce qu'ils ignorent. Les modèles
+  hybrides bayésiens-évidentiels répondent à ce manque en rapportant
+  séparément une incertitude épistémique, issue d'une postérieure
+  variationnelle sur les poids, et une incertitude aléatoire, issue d'une
+  tête de Dirichlet --- une séparation sur laquelle des propositions
+  cliniques s'appuient déjà. Cette thèse demande à quelles conditions cette
+  séparation est digne de confiance, ce que l'on peut garantir en son
+  absence, et si cette garantie protège les patients porteurs de
+  comorbidités.
+
+  Trois résultats structurent le travail. D'abord, la décomposition n'est
+  pas identifiable : écrire l'entropie prédictive d'un modèle hybride comme
+  une somme exacte à trois voies fait apparaître deux canaux épistémiques
+  alimentant un seul observable. Un diagnostic exécutable, validé sur un
+  banc synthétique où l'incertitude aléatoire est connue en forme close,
+  rejette la décomposition des cinq modèles ECG publiés, par effondrement
+  de la postérieure ou par retour à l'a priori ; l'échec est invisible à
+  l'exactitude, à l'ECE et à l'AUROC. Ensuite, la prédiction conforme
+  fournit une fiabilité qui ne suppose rien de cette interprétation, mais
+  sa couverture marginale de 0,985 masque une couverture de 0,266 sur la
+  classe supraventriculaire, et la réparer porte le taux de report à 0,896
+  --- d'où la nécessité d'un plancher d'utilité clinique déclaré. Enfin, le
+  protocole de calibration au battement, usuel en ECG, flatte la garantie
+  conditionnelle.
+\end{abstract}
+
+\begin{abstract}
+  Deep ECG classifiers reach high accuracy but do not report what they do
+  not know. Hybrid Bayesian--evidential models address this by separately
+  reporting an epistemic uncertainty, from a variational posterior over
+  weights, and an aleatoric uncertainty, from a Dirichlet head --- a
+  separation that clinical proposals already act upon. This thesis asks
+  under which conditions that separation is trustworthy, what can be
+  guaranteed in its absence, and whether such a guarantee protects patients
+  with comorbidities.
+
+  Three results structure the work. First, the decomposition is not
+  identifiable: writing the predictive entropy of a hybrid model as an
+  exact three-way sum exposes two epistemic channels feeding a single
+  observable. An executable diagnostic, validated on a synthetic benchmark
+  where the aleatoric uncertainty is known in closed form, rejects the
+  decomposition of all five published ECG models, through either posterior
+  collapse or reversion to the prior; the failure is invisible to accuracy,
+  ECE and AUROC. Second, conformal prediction supplies a reliability that
+  assumes nothing about that interpretation, yet its marginal coverage of
+  0.985 hides a coverage of 0.266 on the supraventricular class, and
+  repairing it raises the deferral rate to 0.896 --- hence the need for a
+  declared clinical utility floor. Third, the beat-level calibration
+  protocol customary in ECG work flatters the conditional guarantee.
+\end{abstract}
+
+% Production de la page de résumés
+\makeabstract

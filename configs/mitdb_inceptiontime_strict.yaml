@@ -1,0 +1,54 @@
+# InceptionTime strict — Fawaz et al., DMKD 2020
+# model_type: "standard"  → InceptionTimeStrict + FocalLoss
+# model_type: "edl"       → InceptionTimeEDL    + EDLLoss
+
+model_type: "standard"   # change en "edl" pour le modèle Inception+EDL
+
+seed: 42
+device: "cpu"   # change en "cuda" sur Colab
+
+model:
+  input_length: 500
+  num_classes: 5
+  bottleneck_size: 32
+
+training:
+  epochs: 100
+  batch_size: 64
+  lr_start: 0.0001        # warmup part de 1e-4
+  lr_max: 0.001           # warmup monte jusqu'à 1e-3
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  early_stopping_patience: 20
+  min_epochs_before_early_stop: 30
+  early_stopping_min_delta: 0.0005
+
+optimization:
+  weighted_sampler: true    # WeightedRandomSampler (oversampling S, V, F)
+  warmup_epochs: 5          # LR : 1e-4 → 1e-3 sur 5 epochs
+  focal_loss: true          # FocalLoss γ=2 (sinon weighted CE)
+  focal_gamma: 2.0
+  label_smoothing: 0.05     # appliqué dans FocalLoss
+  mixup_prob: 0.5           # Mixup appliqué avec proba 0.5
+  mixup_alpha: 0.2
+  tta_test: true            # Test-Time Augmentation à l'inférence
+
+  # Paramètres EDL (utilisés uniquement si model_type: "edl")
+  edl_evidence_cap: 20.0   # plafond des valeurs d'évidence
+  edl_lambda_max: 0.01     # poids max du terme KL
+  edl_warmup_epochs: 10    # epochs pour monter λ de 0 → lambda_max
+
+data:
+  dataset_type: "manifest"
+  manifest_root: "data/mitdb"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+
+ensemble:
+  n_members: 5
+  seeds: [42, 43, 44, 45, 46]
+
+output:
+  dir: "outputs/mitdb_inceptiontime_strict"

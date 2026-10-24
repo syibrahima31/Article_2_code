@@ -1,0 +1,589 @@
+\documentclass[runningheads]{llncs}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{siunitx}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, calc}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{xcolor}
+\definecolor{teal}{RGB}{0,128,128}
+\hypersetup{hidelinks}
+
+\title{Hybrid Bayesian-Evidential Model for Reliable ECG Classification: Comparative Evaluation and Robustness Analysis on MIT-BIH}
+\titlerunning{Hybrid Bayesian-Evidential Model for ECG Classification}
+\author{Ibrahima Sy\inst{1,2} \and Ndeye Fatou Ngom\inst{1} \and Cheikh H.\,T.\ Cherif Ndiaye\inst{1}}
+\authorrunning{I. Sy et al.}
+\institute{
+École Polytechnique de Thiès, Sénégal, CRISIN’2D/LTISI Laboratory
+\and
+Institut Supérieur d’Informatique (ISI), Dakar, Sénégal \\
+\email{ibsy@groupeisi.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A clinically useful electrocardiogram (ECG) classifier must do more than predict labels: it must indicate when uncertainty is too high for autonomous action. We propose and evaluate a Hybrid Bayesian-Evidential model that combines epistemic uncertainty at weight level (variational Bayesian component) with evidential uncertainty at output level (Dirichlet evidence modeling). Under a unified MIT-BIH protocol with five seeds (42--46), and against \texttt{softmax}, \texttt{mc\_dropout}, \texttt{deep\_ensemble}, \texttt{edl}, and \texttt{bnn}, the hybrid model shows a promising reliability trade-off with consistent average improvement across key metrics. Mean performance remains strong in-distribution (Accuracy \(= 0.9327 \pm 0.0254\), F1-macro \(= 0.4390 \pm 0.0264\)), improves probabilistic quality (Brier \(= 0.1282 \pm 0.0346\)), and increases out-of-distribution (OOD) detection (AUROC \(= 0.6037 \pm 0.1547\), AUPR \(= 0.4519 \pm 0.0818\)). Relative to \texttt{edl}, gains reach \(+0.0692\) in OOD-AUROC and \(+0.0622\) in OOD-AUPR, while remaining not uniformly stable across seeds.
+\keywords{ECG classification, MIT-BIH, predictive uncertainty, probabilistic calibration, OOD detection, Bayesian-evidential model}
+\end{abstract}
+
+\section{Introduction}
+Automated electrocardiogram (ECG) interpretation can fail catastrophically when model confidence is miscalibrated, even if nominal accuracy appears high. Therefore, deployment-ready systems require joint evaluation of \textit{in-distribution (ID) discrimination}, \textit{probabilistic calibration}, and \textit{out-of-distribution (OOD) detection}~\cite{guo2017calibration,minderer2021revisiting,ovadia2019can}. Collapse along any of these axes may lead to overconfident predictions on ambiguous traces, compromising triage quality.
+
+Despite advances in uncertainty-aware learning, reliability evidence remains fragmented. Many studies optimize a single uncertainty dimension, limiting interpretability of end-to-end safety. Moreover, robustness is often assessed via single-run results, despite known seed sensitivity in uncertainty-driven models~\cite{hullermeier2021aleatoric,abdar2021review,gawlikowski2023survey}. Our central question is: \textit{can a single model improve overall reliability (ID, calibration, OOD) without masking instability across runs?}
+
+We address this by integrating Bayesian weight uncertainty and evidential output uncertainty into a unified architecture~\cite{blundell2015weight,wilson2020bayesian,sensoy2018evidential,malinin2018prior}. The model is evaluated under a controlled protocol against standard baselines, with multi-seed robustness treated as core evidence rather than an auxiliary check.
+
+Deployment demands safe failure, not just improved accuracy. For instance, a partially masked atrial-flutter trace with motion artifacts poses both a classification and a confidence-management problem, directly affecting expert escalation decisions. Standard \texttt{softmax}-based models leave uncertainty implicit. Coupling parametric uncertainty from a Bayesian Neural Network (BNN) with the output evidence of Evidential Deep Learning (EDL) can support safer predictions under ambiguous or corrupted signals. However, this coupling may be sensitive to initialization, relative loss weighting, and training dynamics. Hence, we hypothesize that BNN+EDL may enhance aggregated reliability (ID + calibration + OOD), but performance may vary across seeds and loss schedules. This work makes the following key contributions: 
+\begin{itemize}
+    \item We propose a Hybrid Bayesian-Evidential model that jointly captures epistemic and evidential uncertainty, targeting end-to-end reliability beyond accuracy alone.
+    \item We introduce a holistic evaluation framework that jointly assesses ID performance, probabilistic calibration, and OOD detection, addressing the fragmented evaluation practices of prior work under a controlled, fair protocol (shared backbone, data splits, and training budget).
+    \item We promote multi-seed robustness as first-class evidence (mean\,$\pm$\,std, paired differences, confidence intervals), and provide an explicit reliability trade-off analysis that documents consistent average improvements together with seed-dependent variability and its deployment implications.
+\end{itemize}
+
+The remainder of this paper is organized as follows. 
+Section~\ref{sec:related_work} reviews related work. 
+Section~\ref{sec:methodology} describes the proposed methodology, including the mathematical formulation. 
+Section~\ref{sec:experiments} details experimental results and discussion.
+
+\section{Related work}
+\label{sec:related_work}
+Deep architectures have substantially improved ECG classification on public datasets, from MIT-BIH to large-scale corpora such as PTB-XL~\cite{hannun2019cardiologist,ribeiro2020automatic,wagner2020ptbxl,strodthoff2021deep}. However, most comparisons remain centered on ID discrimination metrics.
+\subsection{From predictive uncertainty to prior Network}
+MC Dropout~\cite{gal2016dropout}, Deep Ensembles~\cite{lakshminarayanan2017simple,ashukha2020pitfalls}, and variational BNNs~\cite{blundell2015weight,wilson2020bayesian} still dominate practical uncertainty workflows. In ECG pipelines, calibration is not merely a reporting detail: a poorly calibrated score can push a noisy ambulatory trace ahead of a genuine arrhythmic event, changing triage order in clinically unsafe ways~\cite{guo2017calibration,minderer2021revisiting}.
+
+For OOD detection, classical approaches include confidence scores~\cite{hendrycks2017baselineiclr}, Mahalanobis~\cite{lee2018unified}, Outlier Exposure~\cite{hendrycks2019outlier}, and energy scores~\cite{liu2020energy}. A structural limitation remains: outside the data support, some networks still output very assertive probabilities even when morphology no longer resembles physiologically plausible beats~\cite{hein2019relu}. A safety reading follows naturally: ID/OOD separation must be treated as a core reliability function, not as cosmetic post-processing.
+
+EDL~\cite{sensoy2018evidential} and Prior Networks~\cite{malinin2018prior} model uncertainty through a Dirichlet output and associated evidence strength. These approaches are particularly relevant when one needs to distinguish justified high confidence from low evidence.
+
+\subsection{Toward Hybrid model}
+It appears from the literature that combining BNNs with EDL is hypothesized to improve overall reliability in ECG classification by jointly enhancing in-distribution (ID) accuracy, probabilistic calibration, and OOD detection. Standard deterministic models tend to be overconfident on atypical or corrupted ECGs, while existing uncertainty-aware methods usually capture either epistemic (BNN) or evidential (EDL) uncertainty, but not both. Integrating BNN and EDL allows simultaneous modeling of weight-induced uncertainty and evidence deficiency, potentially improving OOD detection and calibration for rare or ambiguous cases. Reliability should be evaluated across multiple axes and random seeds to avoid misleading conclusions. Overall, BNN+EDL can enhance reliability metrics, though results remain sensitive to training choices and loss weighting.
+
+\subsection{Positioning of Our Approach}
+The BNN+EDL combination is non-trivial. BNN and EDL operate through different mechanisms: parameter uncertainty for the former, evidence uncertainty for the latter. Coupling them in a single objective can be antagonistic without explicit balancing of loss terms. Our contribution specifically targets this coupling, its mathematical formulation, and its comparative evaluation against \texttt{BNN}, \texttt{MC Dropout}, \texttt{Deep Ensembles}, \texttt{EDL}, \texttt{Prior-like}, and \texttt{energy/confidence OOD} families.
+
+\section{Materials and methods}
+\label{sec:methodology}
+\label{sec:methodology_intro}
+This study adopts a reliability-oriented methodological framework grounded in uncertainty aware learning. We investigate whether combining Bayesian Neural Networks (BNN) and Evidential Deep Learning (EDL) can improve the overall reliability of ECG classification systems when evaluated jointly across three critical dimensions: in-distribution (ID) discrimination, probabilistic calibration, and out-of-distribution (OOD) detection.
+Our working hypothesis is that such a hybridization enables complementary modeling of uncertainty (capturing both parameter uncertainty at the epistemic level and evidence-based uncertainty at the output level), thereby improving decision robustness. However, this potential benefit may remain sensitive to training dynamics, including random initialization, loss weighting, and scheduling strategies. Consequently, the methodology explicitly integrates robustness considerations into both model design and evaluation.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+  >=Latex,
+  font=\small,
+  node distance=6mm and 10mm,
+  graybox/.style={draw=black!40, fill=black!5,  rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  bluebox/.style={draw=blue!50!black, fill=blue!8, rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  tealbox/.style={draw=teal!70!black, fill=teal!10, rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  greenbox/.style={draw=green!50!black, fill=green!8, rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  amberbox/.style={draw=orange!70!black, fill=orange!8, rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  coralbox/.style={draw=red!60!black,  fill=red!7,   rounded corners=4pt, align=center, minimum height=10mm, inner sep=4pt},
+  arr/.style={-Latex, thick, draw=black!60},
+  dasharr/.style={draw=black!30, dashed, thick},
+]
+
+\node[graybox, text width=22mm]
+  (mitbih) {MIT-BIH\\[1pt]{\footnotesize 109\,543 segments}};
+
+\node[bluebox, text width=34mm, right=of mitbih]
+  (partition) {Data partitioning\\[1pt]
+    {\footnotesize AAMI $\cdot$ window 500}\\
+    {\footnotesize class Q $\to$ OOD only}};
+
+\node[bluebox, text width=36mm, right=of partition]
+  (backbone) {Shared backbone\\[1pt]
+    {\footnotesize MLP $\;500{\to}256{\to}256$}\\
+    {\footnotesize identical for all models}};
+
+\draw[arr] (mitbih)    -- (partition);
+\draw[arr] (partition) -- (backbone);
+
+\node[below=3mm of partition, font=\footnotesize, text=black!55]
+  {Train / Val / ID test / OOD test};
+
+\node[font=\footnotesize\itshape, text=black!55,
+      below=14mm of mitbih, anchor=west] (modsLabel)
+  {Uncertainty models};
+
+\node[graybox, text width=20mm, below=7mm of modsLabel, anchor=north]
+  (softmax) {Softmax\\[1pt]{\footnotesize deterministic}};
+
+\node[graybox, text width=20mm, right=4mm of softmax]
+  (mcd)     {MC Dropout\\[1pt]{\footnotesize approx.\ Bayes}};
+
+\node[graybox, text width=20mm, right=4mm of mcd]
+  (ens)     {Ensemble\\[1pt]{\footnotesize 5 members}};
+
+\node[graybox, text width=20mm, right=4mm of ens]
+  (edl)     {EDL\\[1pt]{\footnotesize Dirichlet $\alpha$}};
+
+\node[graybox, text width=20mm, right=4mm of edl]
+  (bnn)     {BNN\\[1pt]{\footnotesize KL variational}};
+
+\node[tealbox, text width=28mm, right=6mm of bnn]
+  (hybrid)  {\textbf{Hybrid (ours)}\\[1pt]
+             {\footnotesize BNN + EDL}\\
+             {\footnotesize BayesianLinear}};
+
+\node[tealbox, text width=36mm, below=6mm of hybrid]
+  (loss)    {Composite loss\\[1pt]
+             {\footnotesize $\lambda_\text{cls}\mathcal{L}_\text{cls}
+               + \lambda_\text{edl}\mathcal{L}_\text{edl}
+               + \lambda_\text{kl}\,\mathrm{KL}(q\|p)$}\\
+             {\footnotesize KL warm-up scheduling}};
+
+\coordinate (bbdrop) at ($(backbone.south)+(0,-4mm)$);
+\draw[arr] (backbone.south) -- (bbdrop);
+\foreach \m in {softmax,mcd,ens,edl,bnn,hybrid}{
+  \draw[arr] (bbdrop) -| (\m.north);
+}
+
+\draw[arr] (hybrid.south) -- (loss.north);
+
+\coordinate (midModels) at ($(softmax.south)!0.5!(bnn.south)$);
+
+\node[bluebox, text width=95mm,
+      below=12mm of midModels, anchor=north]
+  (protocol) {Multi-seed evaluation protocol\\[1pt]
+              {\footnotesize 5 seeds (42--46)
+               $\cdot$ same backbone
+               $\cdot$ same splits
+               $\cdot$ same training budget}};
+
+\draw[arr] (midModels) -- (protocol.north);
+
+\node[greenbox, text width=30mm, below=8mm of protocol, xshift=-38mm]
+  (id)   {ID performance\\[1pt]
+          {\footnotesize Accuracy $\cdot$ F1-macro}\\
+          {\footnotesize Brier score}};
+
+\node[amberbox, text width=30mm, below=8mm of protocol]
+  (cal)  {Calibration\\[1pt]
+          {\footnotesize ECE $\cdot$ AURC}\\
+          {\footnotesize Selective accuracy}};
+
+\node[coralbox, text width=30mm, below=8mm of protocol, xshift=+38mm]
+  (ood)  {OOD detection\\[1pt]
+          {\footnotesize AUROC $\cdot$ AUPR}\\
+          {\footnotesize TNR@TPR95}};
+
+\draw[arr] (protocol.south) -- ++(0,-3mm) -| (id.north);
+\draw[arr] (protocol.south) -- (cal.north);
+\draw[arr] (protocol.south) -- ++(0,-3mm) -| (ood.north);
+
+\node[tealbox, text width=95mm,
+      below=8mm of cal, anchor=north]
+  (reliability) {Reliability trade-off analysis\\[1pt]
+                 {\footnotesize mean $\pm$ std $\cdot$ CI$_{95}$
+                  $\cdot$ seed-wise variability $\cdot$ ablation study}};
+
+\draw[arr] (id.south)  -- ++(0,-3mm) -| (reliability.north);
+\draw[arr] (cal.south) --               (reliability.north);
+\draw[arr] (ood.south) -- ++(0,-3mm) -| (reliability.north);
+
+\end{tikzpicture}
+}
+\caption{Overview of the general methodology. All models share the same backbone, data splits, and training budget, enabling fair comparison focused on uncertainty modelling. The hybrid model (teal) integrates Bayesian weight uncertainty and evidential output uncertainty under a composite loss. Evaluation spans three axes (ID performance, probabilistic calibration, and OOD detection) across five independent seeds.}
+\label{fig:methodology_overview}
+\end{figure}
+
+\subsection{Data processing}
+\subsubsection{Dataset and class mapping}
+Experiments are conducted on the MIT-BIH arrhythmia dataset, using fixed segmentation (\texttt{window\_size}=500, \texttt{channel}=0)~\cite{moody2001impact,goldberger2000physiobank}. After preprocessing, the dataset consists of 48 records and 109543 segments. The mapping follows the Association for the Advancement of Medical Instrumentation (AAMI) coding~\cite{dechazal2004automatic}: \texttt{N}\(\rightarrow\)0, \texttt{S}\(\rightarrow\)1, \texttt{V}\(\rightarrow\)2, \texttt{F}\(\rightarrow\)3, \texttt{Q}\(\rightarrow\)4.
+
+\begin{table}[t]
+\centering
+
+\begin{minipage}{0.48\linewidth}
+\centering
+\caption{Global Class Distribution}
+\label{tab:global_distribution}
+\begin{tabular}{lrr}
+\toprule
+Class & Count & Proportion (\%) \\
+\midrule
+N & 90559 & 82.67 \\
+S & 2780 & 2.54 \\
+V & 7233 & 6.60 \\
+F & 802 & 0.73 \\
+Q & 8169 & 7.46 \\
+\midrule
+Total & 109543 & 100.00 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\linewidth}
+\centering
+\caption{Class Distribution by Split}
+\label{tab:split_distribution}
+\begin{tabular}{lrrrrr}
+\toprule
+Split & N & S & V & F & Q \\
+\midrule
+Train & 63183 & 2343 & 5419 & 789 & 0 \\
+Validation & 13698 & 207 & 1384 & 11 & 0 \\
+Test ID & 13678 & 230 & 430 & 2 & 0 \\
+OOD & 0 & 0 & 0 & 0 & 8169 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+\end{table}
+
+Table~\ref{tab:global_distribution} shows the strong class imbalance, with class \texttt{N} dominating the corpus.
+
+\subsubsection{Data Splits and OOD Protocol}
+Data is partitioned as follows: training (71734), validation (15300), ID test (14340), and OOD test (8169). Class \texttt{Q} is entirely excluded from training and ID validation/testing and appears only in the OOD set, enabling a controlled assessment of OOD detection capability.Table~\ref{tab:split_distribution}  confirms that class \texttt{Q} is isolated in the OOD split.
+
+The OOD definition used: excluded-class OOD. Here, \texttt{Q} appears neither in train/validation/ID-test and is evaluated only in OOD. This protocol provides a controlled and reproducible setup to test ID/OOD separation ability. However, this definition does not cover all realistic clinical shifts: population shift, instrumental drift, acquisition noise/corruption, or broader semantic OOD. Therefore, OOD conclusions in this manuscript should be interpreted within this restricted experimental setup.
+
+\subsection{Shared Backbone Architecture}
+All models share a lightweight \texttt{ECGBackbone} multilayer perceptron (MLP): two linear layers \(L \rightarrow H \rightarrow H\) with ReLU activation, where \(L=500\) and \(H=256\).  The choice of a simple backbone is deliberate: it reduces architectural confounders and enables a fair comparison focused on uncertainty modeling. We benchmark the hybrid model against five baselines:
+\begin{enumerate}
+    \item \texttt{softmax}: standard deterministic classifier.
+    \item \texttt{mc\_dropout}: Bayesian approximation via active dropout at inference~\cite{gal2016dropout}.
+    \item \texttt{deep\_ensemble}: average of 5 independently trained members~\cite{lakshminarayanan2017simple,ashukha2020pitfalls}.
+    \item \texttt{edl}: evidential head producing Dirichlet \(\alpha\)~\cite{sensoy2018evidential,malinin2018prior}.
+    \item \texttt{bnn}: explicit Bayesian layer with KL term~\cite{blundell2015weight,wilson2020bayesian}.
+\end{enumerate}
+
+For full reproducibility of the comparison, we state the exact training objective of every model. All methods share the same weighted cross-entropy (CE) backbone loss \(\mathcal{L}_{cls}\) (label smoothing \(0.02\) and inverse-frequency class weights capped at \(5\)), so that differences stem from the added uncertainty terms rather than from asymmetric supervision. The evidential term \(\mathcal{L}_{edl}\) is the Dirichlet mean-squared data fit plus a variance regularizer (\(\mathrm{err}+w_{\mathrm{var}}\,\mathrm{var}\), evidence capped at \(20\)); the Bayesian term is the KL divergence of Eq.~\eqref{eq:kl} weighted by \(\beta\). The per-model objectives are: \texttt{softmax}, \texttt{mc\_dropout}, and each \texttt{deep\_ensemble} member: \(\lambda_{cls}\mathcal{L}_{cls}\) (CE on logits; \texttt{mc\_dropout} keeps dropout active at inference; \texttt{deep\_ensemble} averages five independently seeded members); \texttt{edl}: \(\lambda_{cls}\mathcal{L}_{cls}+\lambda_{edl}\mathcal{L}_{edl}\); \texttt{bnn}: \(\lambda_{cls}\mathcal{L}_{cls}+\beta\,\mathrm{KL}(q_\phi\|p)\); and \texttt{hybrid} (ours): \(\lambda_{cls}\mathcal{L}_{cls}+\lambda_{edl}\mathcal{L}_{edl}+\beta\,\mathrm{KL}(q_\phi\|p)\), i.e.\ Eq.~\eqref{eq:hybrid_loss}.
+
+The hybrid model proposed integrates Bayesian weight uncertainty and evidential output uncertainty. Fig.~\ref{fig:hybrid_architecture} details its forward data flow with explicit tensor shapes: the input feeds the shared backbone, whose features are passed through a Bayesian projection and then an evidential head that outputs the Dirichlet parameters \(\alpha\) and the predictive probability \(\hat p\). The three loss terms attached during training (\(\mathcal{L}_{cls}\), \(\mathcal{L}_{edl}\), and the KL penalty) are those of Eq.~\eqref{eq:hybrid_loss}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+    >=Latex,
+    node distance=7mm and 7mm,
+    font=\footnotesize,
+    dbox/.style={draw,rounded corners=2pt,thick,align=center,text width=20mm,minimum height=12mm,inner sep=2pt,fill=blue!8,draw=blue!60!black},
+    mbox/.style={draw,rounded corners=2pt,thick,align=center,text width=26mm,minimum height=12mm,inner sep=2pt,fill=green!8,draw=green!50!black},
+    pbox/.style={draw,rounded corners=2pt,thick,align=center,text width=27mm,minimum height=12mm,inner sep=2pt,fill=cyan!10,draw=cyan!50!black},
+    obox/.style={draw,rounded corners=2pt,thick,align=center,text width=30mm,minimum height=12mm,inner sep=2pt,fill=black!6,draw=black!60},
+    arr/.style={-Latex,thick,draw=black!80}
+]
+\node[dbox] (x) {Input\\$x\in\mathbb{R}^{500}$};
+\node[mbox,right=of x] (feat) {ECGBackbone\\$2\times(\mathrm{Linear}+\mathrm{ReLU})$\\$500\rightarrow256\rightarrow256$\\$h\in\mathbb{R}^{256}$};
+\node[mbox,right=of feat] (bayes) {Bayesian Projection\\$\mathrm{BayesianLinear}:256\rightarrow128$\\Variational weights\\$z_b\in\mathbb{R}^{128}$};
+\node[mbox,below=10mm of bayes] (head) {Classification Head\\ReLU + EDLHead(128,C)\\$z\in\mathbb{R}^{C}$};
+\node[pbox,right=of head] (evid) {Evidential Mapping\\$e=\mathrm{Softplus}(z)$\\$\alpha=e+1$};
+\node[obox,right=of evid] (out) {Outputs\\$\hat{p}_k=\alpha_k/\sum_j\alpha_j$\\$U_{\text{evid}}=C/\sum_j\alpha_j$};
+
+\draw[arr] (x) -- (feat);
+\draw[arr] (feat) -- (bayes);
+\draw[arr] (bayes) -- (head);
+\draw[arr] (head) -- (evid);
+\draw[arr] (evid) -- (out);
+\end{tikzpicture}
+}
+\caption{Detailed architecture of the \texttt{hybrid} model (forward data flow and tensor shapes).}
+\label{fig:hybrid_architecture}
+\end{figure}
+
+The Bayesian layer models parametric uncertainty through Gaussian reparameterization and KL regularization toward an isotropic prior. The EDL head converts logits into non-negative evidence and Dirichlet parameters \((\alpha=e+1)\), providing a measure of evidence deficiency. This combination aims to improve aggregated reliability across ID discrimination, probabilistic calibration, and OOD detection while explicitly signaling uncertainty for ambiguous or atypical inputs.
+
+\subsection{Mathematical Formulation}
+\label{sec3}
+
+Let the dataset be \(\mathcal{D} = \{(x_i, y_i)\}_{i=1}^{N}\), with \(x_i \in \mathbb{R}^{500}\) and \(y_i \in \{1,\dots,C\}\), \(C=5\).
+
+\subsubsection{Model Components}
+\paragraph{Bayesian Component} 
+
+For \(q_\phi(w)=\mathcal{N}(\mu,\sigma^2)\):
+\begin{equation}
+w = \mu + \sigma \odot \epsilon,\quad \epsilon\sim\mathcal{N}(0,I),\quad \sigma=\log(1+e^{\rho}).
+\end{equation}
+A KL regularization term encourages the posterior to remain close to a prior \(p(w)\):
+
+\begin{equation}
+\mathrm{KL}(q_\phi\|p)=\frac{1}{2}\sum_j\left(\frac{\sigma_j^2+\mu_j^2}{\sigma_0^2}-1+\log\frac{\sigma_0^2}{\sigma_j^2+\varepsilon}\right).
+\label{eq:kl}
+\end{equation}
+
+\paragraph{Evidential Component}
+The EDL head turns each logit \(z_k\) into a non-negative evidence \(e_k\), a Dirichlet concentration \(\alpha_k\), and a class probability \(\hat{p}_k\), through three successive and elementary steps:
+\begin{align}
+e_k       &= \mathrm{Softplus}(z_k)=\log\!\left(1+e^{z_k}\right)\;\ge\;0, \label{eq:edl_e}\\
+\alpha_k  &= e_k + 1, \qquad S=\textstyle\sum_{c=1}^{C}\alpha_c, \label{eq:edl_alpha}\\
+\hat{p}_k &= \frac{\alpha_k}{S}. \label{eq:edl_p}
+\end{align}
+Intuitively, the \(\mathrm{Softplus}\) in~\eqref{eq:edl_e} forces the evidence to be non-negative; the unit offset in~\eqref{eq:edl_alpha} makes \(\alpha\) a valid Dirichlet parameter that reduces to a uniform belief when the evidence vanishes (\(e_k=0\Rightarrow\alpha_k=1\)); and \(\hat{p}_k\) in~\eqref{eq:edl_p} is the mean of that Dirichlet, i.e.\ the predicted class probability. The total evidence \(S\) therefore acts as a confidence mass: a small \(S\) (close to \(C\)) flags an atypical or low-evidence input. Accordingly, evidence deficiency is quantified as:
+\begin{equation}
+U_{\text{evid}}=\frac{C}{S}=\frac{C}{\sum_c\alpha_c}\in(0,1],
+\end{equation}
+which approaches its maximum of \(1\) when no evidence is accumulated and decreases as evidence grows.
+
+\subsubsection{Uncertainty Decomposition}
+The total predictive uncertainty is decomposed into three interpretable components: \emph{epistemic uncertainty} (prediction variability under Bayesian weight sampling), \emph{aleatoric uncertainty} (intrinsic ambiguity of the observation, e.g.\ class overlap or noise), and \emph{evidence-related uncertainty} (low Dirichlet mass, i.e.\ low \(\sum_c\alpha_c\), typical of atypical inputs).
+
+\subsubsection{Hybrid Loss and Probabilistic Interpretation}
+The model is trained with a composite loss:
+\begin{equation}
+\mathcal{L}_{Hybrid} =
+\lambda_{cls}\mathcal{L}_{cls}
++
+\lambda_{edl}\mathcal{L}_{edl}
++
+\lambda_{kl}\mathrm{KL}(q_\phi(w)\|p(w)).
+\label{eq:hybrid_loss}
+\end{equation}
+where: \(\mathcal{L}_{cls}\) ensures supervised discrimination on ID, \(\mathcal{L}_{edl}\) shapes the Dirichlet distribution to reflect evidence and associated uncertainty end \(\mathrm{KL}(q_\phi\|p)\): regularizes weight space and limits parametric overconfidence.
+
+\paragraph{Probabilistic Interpretation} 
+The loss jointly maximizes label likelihood (\(\mathcal{L}_{cls}\)), constrains output-level uncertainty (\(\mathcal{L}_{edl}\)), and enforces a variational complexity penalty (KL term) to manage epistemic overconfidence.
+
+\subsubsection{Coefficient Scheduling and Relative Scaling}
+\label{sec:scheduling}
+The coefficients \((\lambda_{cls},\lambda_{edl},\lambda_{kl})\) are \emph{unconstrained positive weights}: they are not normalized and do not form a convex combination (they need not sum to one). This is deliberate, since the three terms live on different scales, and forcing a convex simplex would tie the discriminative and the regularization strengths together. Instead, each weight follows an explicit, reproducible linear schedule over the \(T=90\) training epochs (\(80\) main \(+\,10\) fine-tuning): \(\lambda_{cls}\) is interpolated \(1.2 \rightarrow 2.0\) (progressively emphasizing discrimination); \(\lambda_{edl}\) is interpolated \(0.8 \rightarrow 0.4\), so evidential shaping is strongest early and relaxes as the classifier sharpens (the internal Dirichlet variance term is annealed \(0.2 \rightarrow 1.0\) in the opposite direction); and \(\lambda_{kl}\!=\!\beta\) is held at \(0\) during a warm-start of \texttt{phase1\_epochs}\(=5\) epochs, then ramps linearly to \texttt{beta\_max}\(=10^{-3}\) over \texttt{beta\_warmup\_epochs}\(=15\).
+
+\paragraph{Which term can dominate?} The scaling is chosen so that no single term overwhelms the optimization. The KL term is kept deliberately small: with \(\beta_{\max}=10^{-3}\) and a KL magnitude of order \(10^{1}\)--\(10^{2}\) summed over the Bayesian layer, the weighted contribution \(\beta\,\mathrm{KL}\) stays roughly one to two orders of magnitude below the data-fit terms \(\lambda_{cls}\mathcal{L}_{cls}\) and \(\lambda_{edl}\mathcal{L}_{edl}\) throughout training; it therefore acts as a mild complexity regularizer rather than a driver of the loss. The two data terms are of comparable magnitude, and the schedule shifts their relative influence smoothly from an evidential/cautious regime (early: higher \(\lambda_{edl}\), lower \(\lambda_{cls}\)) toward a discriminative regime (late: higher \(\lambda_{cls}\), lower \(\lambda_{edl}\)). The component ablation in Table~\ref{tab:ablation_components} empirically isolates the contribution of each term and confirms this reading: the Bayesian component mainly serves ID discrimination whereas the evidential component mainly serves OOD separation.
+\section{Results and discussion}
+\label{sec:experiments}
+All methods use the same backbone, data partitions, and optimisation budget, so observed differences are attributable to uncertainty modelling rather than implementation asymmetries. Table~\ref{tab:hparams} summarises the shared configuration.
+
+\paragraph{Reproducibility and platform.} All experiments were run on CPU (Apple M1) with \texttt{python}\,\(\ge\)\,3.10, \texttt{torch}\,\(\ge\)\,2.1, \texttt{numpy}\,\(\ge\)\,1.24, and \texttt{scikit-learn}\,\(\ge\)\,1.3; a single configuration file (\texttt{configs/mitdb\_article.yaml}) drives every run, launched through \texttt{python -m src.main}. The complete code, configurations, and evaluation scripts (including the component ablation and the balanced-resampling protocol) are publicly available.\footnote{\url{https://github.com/syibrahima31/Article_2_code}}
+\begin{table}[t]
+\centering
+\caption{Main Hyperparameters (\texttt{configs/mitdb\_article.yaml})}
+\label{tab:hparams}
+\begin{tabular}{llllllll}
+\toprule
+\textbf{Parameter} & seed & seeds & device & epochs & batch & lr & wd \\
+\textbf{Value} 
+& 42 
+& 42--46 
+& cpu 
+& 80 
+& 128 
+& 8e-4 
+& 1e-4 \\
+\midrule
+\textbf{Parameter} & beta$_{max}$ & warmup & phase1 & MC & ens & class\_w & cap \\
+\textbf{Value} 
+& 1e-3 
+& 15 
+& 5 
+& 30 
+& 5 
+& true (5.0) 
+& 20.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Statistical Robustness and Stability}
+Robustness is assessed with five independent seeds (42--46) per model, with headline metrics reported as \(\text{mean}\pm\text{std}\). We complement averages with paired seed-wise deltas between \texttt{hybrid} and the strongest baseline, 95\% confidence intervals (Student \(t\) approximation), and win counts. Qualitative plots are shown for seed 42 as illustrative examples, while claims are based on multi-seed aggregates.
+
+\subsection{Evaluation metrics}
+The evaluation metrics considered include classification and calibration performance (Accuracy, F1-macro, multiclass Brier score, and 15-bin Expected Calibration Error, ECE)~\cite{guo2017calibration,minderer2021revisiting}, selective prediction (AURC, selective accuracy at \(0.8\) coverage, error-detection AUROC), and OOD detection (OOD AUROC, OOD AUPR, TNR@TPR95)~\cite{hendrycks2017baselineiclr,lee2018unified,hendrycks2019outlier,liu2020energy,ovadia2019can}. Because several of these are less standard, we recall their intuition. The \emph{multiclass Brier score} is the mean squared error between the one-hot label and the predicted probability vector (lower is better; it penalizes both miscalibration and wrong-class mass). The \emph{15-bin ECE} partitions predictions into \(15\) equal-width confidence bins and averages the absolute gap between accuracy and mean confidence per bin (lower is better; it measures confidence-accuracy alignment). \emph{AURC} (area under the risk-coverage curve) is the average error obtained as the model is allowed to abstain on its least-confident predictions (lower is better). \emph{TNR@TPR95} is the true-negative rate on OOD inputs at the confidence threshold that retains \(95\%\) of ID inputs (higher is better); it captures OOD screening at a fixed, clinically relevant ID recall and is therefore a strict operating point. Table~\ref{tab:main_id_cal} reports ID classification and calibration, while Table~\ref{tab:main_ood} reports selective prediction and OOD detection.
+\begin{table}[t]
+\centering
+\caption{ID Classification and Calibration (multi-seed, \(n=5\), \(\text{mean}\pm\text{std}\))}
+\label{tab:main_id_cal}
+\begin{tabular}{lcccc}
+\toprule
+Model & Accuracy $\uparrow$ & F1-macro $\uparrow$ & Brier $\downarrow$ & ECE $\downarrow$ \\
+\midrule
+softmax & 0.8997$\pm$0.0103 & 0.4216$\pm$0.0117 & 0.2185$\pm$0.0212 & 0.2152$\pm$0.0124 \\
+mc\_dropout & 0.8405$\pm$0.0449 & 0.3805$\pm$0.0343 & 0.2985$\pm$0.0638 & 0.2047$\pm$0.0046 \\
+deep\_ensemble & 0.8989$\pm$0.0065 & 0.4265$\pm$0.0039 & 0.2172$\pm$0.0117 & 0.2174$\pm$0.0057 \\
+edl & 0.8344$\pm$0.0642 & 0.3537$\pm$0.0313 & 0.2586$\pm$0.0822 & \textbf{0.1104$\pm$0.0319} \\
+bnn & 0.8633$\pm$0.0313 & 0.3939$\pm$0.0266 & 0.2822$\pm$0.0539 & 0.2302$\pm$0.0182 \\
+hybrid & \textbf{0.9327$\pm$0.0254} & \textbf{0.4390$\pm$0.0264} & \textbf{0.1282$\pm$0.0346} & 0.1334$\pm$0.0140 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Selective Prediction and OOD (multi-seed, \(n=5\), \(\text{mean}\pm\text{std}\))}
+\label{tab:main_ood}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccc}
+\toprule
+Model & AURC $\downarrow$ & SelAcc $\uparrow$ & Err-AUROC $\uparrow$ & OOD AUROC $\uparrow$ & OOD AUPR $\uparrow$ & TNR@95 $\uparrow$ \\
+\midrule
+softmax & 0.0897$\pm$0.0142 & 0.9456$\pm$0.0100 & 0.6919$\pm$0.0412 & 0.3808$\pm$0.0530 & 0.3566$\pm$0.0400 & 0.0223$\pm$0.0129 \\
+mc\_dropout & 0.1323$\pm$0.0433 & 0.8962$\pm$0.0387 & 0.6888$\pm$0.0851 & 0.3353$\pm$0.0591 & 0.3071$\pm$0.0233 & 0.0097$\pm$0.0114 \\
+deep\_ensemble & 0.0772$\pm$0.0079 & 0.9481$\pm$0.0086 & 0.7274$\pm$0.0203 & 0.3719$\pm$0.0203 & 0.3389$\pm$0.0094 & 0.0245$\pm$0.0019 \\
+edl & 0.0656$\pm$0.0469 & 0.8983$\pm$0.0719 & 0.8132$\pm$0.0508 & 0.5344$\pm$0.0572 & 0.3897$\pm$0.0382 & 0.0452$\pm$0.0629 \\
+bnn & 0.1124$\pm$0.0468 & 0.9107$\pm$0.0372 & 0.6962$\pm$0.0641 & 0.3903$\pm$0.0751 & 0.3470$\pm$0.0393 & 0.0094$\pm$0.0045 \\
+hybrid & \textbf{0.0149$\pm$0.0096} & \textbf{0.9805$\pm$0.0135} & \textbf{0.8778$\pm$0.0260} & \textbf{0.6037$\pm$0.1547} & \textbf{0.4519$\pm$0.0818} & \textbf{0.0873$\pm$0.1953} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{ID vs OOD Trade-off and Statistical Tests}
+Multi-seed means suggest no average ID penalty for \texttt{hybrid}: the accuracy gain over \texttt{softmax} is \(+0.0330\) and the F1-macro gain over \texttt{deep\_ensemble} is \(+0.0125\). The observed average OOD gain remains positive relative to the most competitive OOD baseline (\texttt{edl}):
+\begin{itemize}
+    \item OOD-AUROC gain \(+0.0692\), CI95 \([-0.0951, +0.2335]\);
+    \item OOD-AUPR gain \(+0.0622\), CI95 \([+0.0016, +0.1227]\).
+\end{itemize}
+
+With only 5 seeds, statistical power remains limited and some confidence intervals are wide. The most defensible reading is therefore a \emph{promising} aggregated advantage rather than strictly established superiority across all metrics.
+
+\subsection{Inter-seed Experimental Stability (\(n=5\))}
+Table~\ref{tab:stability} details the seed-wise variability of the hybrid model.
+\begin{table}[t]
+\centering
+\caption{Seed-wise Variability of the \texttt{hybrid} Model}
+\label{tab:stability}
+\begin{tabular}{lccccc}
+\toprule
+Seed & Accuracy & F1-macro & OOD AUROC & OOD AUPR & TNR@95 \\
+\midrule
+42 & 0.9540 & 0.4586 & 0.6572 & 0.4877 & 0.0000 \\
+43 & 0.9559 & 0.4738 & 0.7049 & 0.5007 & 0.0000 \\
+44 & 0.9146 & 0.4210 & 0.5830 & 0.4292 & 0.0000 \\
+45 & 0.9410 & 0.4313 & 0.7280 & 0.5226 & 0.4367 \\
+46 & 0.8981 & 0.4104 & 0.3453 & 0.3193 & 0.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Seed 46 is an unfavorable case for \texttt{hybrid} (OOD AUROC \(=0.3453\), OOD AUPR \(=0.3193\)). Without causal overinterpretation, several plausible mechanisms may explain it: optimization instability toward a local minimum less favorable to OOD separation; sensitivity of the trade-off among \(\lambda_{cls}\), \(\lambda_{edl}\), and \(\lambda_{kl}\) to initialization;
+    potentially antagonistic interaction between variational regularization (KL) and the evidential objective; amplified effect of class imbalance on decision-boundary geometry; intrinsic fragility of OOD metrics under a small number of experimental conditions. This behavior reinforces the need for multi-seed reporting and broader sensitivity analyses before drawing strong robustness conclusions.
+
+\subsection{Ablation studies}
+\subsubsection{Component Ablation (with Simplified Variants)}
+Table~\ref{tab:ablation_components} summarizes the component-level ablation for seed 42.
+\begin{table}[t]
+\centering
+\caption{Ablation of Main Components (seed=42, qualitative reading)}
+\label{tab:ablation_components}
+\begin{tabular}{lcccccc}
+\toprule
+Variant & Bayes & EDL & KL & Scheduling & F1-macro & OOD AUROC \\
+\midrule
+EDL-only & -- & $\checkmark$ & -- & $\checkmark$ & 0.3679 & 0.7371 \\
+BNN-only & $\checkmark$ & -- & $\checkmark$ & -- & \textbf{0.5417} & 0.4894 \\
+Hybrid (full) & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & 0.3820 & \textbf{0.8230} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ablation study provides a central insight into model behaviour. The Bayesian-only variant tends to favour ID discrimination, whereas the Evidential-only variant tends to strengthen OOD detection. The full hybrid model operates as a compromise between these regimes: it does not maximise every metric simultaneously, but it improves the overall reliability balance.
+This pattern is important for interpretation. Bayesian regularisation and evidential modelling optimise different aspects of uncertainty, so their interaction naturally produces tension between sharp ID performance and cautious OOD separation. Multi-seed results confirm that this compromise is promising on average, yet not uniformly stable across seeds, which reinforces the need for aggregated evidence rather than single-seed narratives.
+
+\subsubsection{Sensitivity of Main Hyperparameters}
+The hyperparameters influencing the ID/OOD trade-off are mainly the KL strength (\texttt{beta\_max}, \texttt{beta\_warmup\_epochs}), the evidence cap (\texttt{edl\_evidence\_cap}), and the classification/evidential loss-weight schedules. The observed effect is consistent with progressive regularization: stronger \(\lambda_{kl}\) and overly strong EDL weights can improve caution/OOD behavior but degrade some seeds (e.g., seed 46).
+
+\subsection{Per-class Analysis (N, S, V, F)}
+Table~\ref{tab:per_class} provides the per-class profile used in this analysis.
+\begin{table}[t]
+\centering
+\caption{Per-class Precision, Recall, and F1 (seed=42 example, BNN vs Hybrid)}
+\label{tab:per_class}
+\begin{tabular}{llcccc}
+\toprule
+Model & Class & Precision & Recall & F1 & Support \\
+\midrule
+BNN & N & 0.9873 & 0.9899 & 0.9886 & 13678 \\
+BNN & S & 0.5274 & 0.3348 & 0.4096 & 230 \\
+BNN & V & 0.7442 & 0.8256 & 0.7828 & 430 \\
+BNN & F & 0.0000 & 0.0000 & 0.0000 & 2 \\
+\midrule
+Hybrid & N & 0.9754 & 0.9769 & 0.9761 & 13678 \\
+Hybrid & S & 0.0241 & 0.0087 & 0.0128 & 230 \\
+Hybrid & V & 0.4819 & 0.6186 & 0.5418 & 430 \\
+Hybrid & F & 0.0000 & 0.0000 & 0.0000 & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Global performance can hide substantial difficulties on minority classes. Class \texttt{F} (2 samples in ID test) does not support stable inference, and classes \texttt{S}/\texttt{V} strongly drive F1-macro. On seed=42, \texttt{hybrid} degrades \texttt{S} and \texttt{V}, while the multi-seed average remains favorable at the aggregate level.
+
+\paragraph{Why does the hybrid model collapse on class \texttt{S}?} The mechanism is the evidential caution itself. For a rare, morphologically ambiguous class such as \texttt{S} (only \(230\) ID-test samples, and easily confused with \texttt{N}), the EDL head accumulates little evidence, so \(\hat p\) is pulled toward the uniform Dirichlet and, under the dominant class prior, toward the majority class \texttt{N}. The KL regularizer compounds this by discouraging sharp, high-confidence weight configurations. The net effect is that borderline \texttt{S} beats are absorbed by \texttt{N}, which improves global safety indicators (AURC, selective accuracy, OOD separation) precisely by declining to commit on the hardest minority cases, at the cost of \texttt{S} recall. This is the caution/sensitivity trade-off at the heart of the paper, and it is most acute exactly where clinical risk can be highest.
+
+\paragraph{Reconciling the apparent contradiction (BNN vs.\ hybrid F1).} On the single seed \(42\) reported in the component ablation (Table~\ref{tab:ablation_components}), the Bayesian-only variant attains a higher F1-macro (\(0.5417\)) than the full hybrid (\(0.3820\)): with no evidential caution, it commits more aggressively on minority classes and thus scores better on F1, but its OOD AUROC is far worse (\(0.4894\) vs.\ \(0.8230\)). This single-seed picture is not representative of the aggregate: across the five seeds (Table~\ref{tab:main_id_cal}), the hybrid F1-macro (\(0.4390\pm0.0264\)) exceeds the \texttt{bnn} baseline (\(0.3939\pm0.0266\)), because the hybrid is more stable on \texttt{N}/\texttt{V} and on the favourable seeds. The take-away is twofold: (i) F1-macro and OOD reliability trade off against each other, and (ii) single-seed comparisons can invert the ranking, which is exactly why we base our claims on multi-seed aggregates rather than on one run.
+
+\paragraph{Scarcity or modeling?} To disentangle whether the minority-class drop is driven by data scarcity or by the modeling choice, the supervision is already partially rebalanced through inverse-frequency class weights (capped at \(5\)); the collapse on \texttt{S} nonetheless persists, which points to the evidential caution mechanism rather than to raw class counts alone. A complementary balanced-resampling protocol (equalized per-class sampling) is provided in the released code as a controlled follow-up; a full multi-seed balanced study is left to future work under the same evaluation framework.
+
+\subsection{Calibration: ECE, Brier, and Reliability Diagrams}
+Calibration cannot be summarized by a single metric. On multi-seed average, \texttt{edl} obtains the best ECE (0.1104\(\pm\)0.0319), while \texttt{hybrid} performs better on Brier (0.1282\(\pm\)0.0346) and AURC (0.0149\(\pm\)0.0096), with similarly high selective accuracy. These results suggest that models do not optimize the same facet of probabilistic reliability: ECE measures confidence-accuracy alignment by bins, Brier penalizes global probabilistic error, and AURC/sel-acc reflect the quality of selective rejection behavior. Fig.~\ref{fig:reliability_compare} shows the reliability diagrams for seed 42 as illustrative examples. A visual caveat is worth stating: a curve that looks close to the diagonal is not necessarily better calibrated, because reliability diagrams are dominated by the heavily populated high-confidence bins and hide the sparse low-confidence bins. Here the \texttt{softmax} diagram may appear close to the diagonal, yet its aggregate ECE (\(0.2152\pm0.0124\)) and Brier (\(0.2185\pm0.0212\)) are clearly worse than the hybrid's (ECE \(0.1334\pm0.0140\), Brier \(0.1282\pm0.0346\)); the quantitative calibration metrics, not the visual impression, are the reliable summary.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reliability_diagram_softmax.png}\\
+    \footnotesize (a) softmax
+\end{minipage}
+\hfill
+\begin{minipage}{0.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reliability_diagram_bnn.png}\\
+    \footnotesize (b) bnn
+\end{minipage}
+\hfill
+\begin{minipage}{0.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/reliability_diagram_hybrid.png}\\
+    \footnotesize (c) hybrid
+\end{minipage}
+\caption{Comparative Reliability Diagrams (ID).}
+\label{fig:reliability_compare}
+\end{figure}
+
+\subsection{In-depth OOD Analysis}
+A coherent pattern appears in seed 42: the mean ID/OOD confidence gap is minimal for \texttt{softmax} (\(0.7181\) vs.\ \(0.7114\); gap \(0.0066\)), wider for \texttt{bnn} (\(0.9149\) vs.\ \(0.8333\); gap \(0.0815\)), and intermediate for \texttt{hybrid} (\(0.8225\) vs.\ \(0.7813\); gap \(0.0412\)), suggesting useful yet imperfect separation in the excluded-class setting. Histograms of anomaly scores \(1-\max p\) (ID vs OOD) are provided in Fig.~\ref{fig:ood_compare}.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ood_roc_hybrid.png}\\
+    \footnotesize (a) hybrid
+\end{minipage}
+\hfill
+\begin{minipage}{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ood_roc_bnn.png}\\
+    \footnotesize (b) bnn
+\end{minipage}
+\caption{Comparison of OOD ROC Curves.}
+\label{fig:ood_compare}
+\end{figure}
+
+The protocol remains intentionally narrow: it does not capture population shift, instrumental drift, or severe signal corruption. Curiously, the weakest point is not average AUROC but TNR@TPR95, whose median remains near zero across models; substantial score overlap around the 95\% recall threshold is enough to explain this. Operationally, conclusions are informative, but strictly bounded to this experimental scenario.
+
+\subsection{Discussion}
+An average advantage of hybrid is visible across key axes, yet weaknesses remain.  Calibration performance (ECE) remains stronger for \texttt{edl}, while seed 46 reveals instability in OOD tail behavior. A plausible interpretation is mechanistic: although the BNN+EDL coupling improves overall caution, it can also distort decision boundaries under certain initializations. The observed low-AURC/high-SelAcc regime should be interpreted carefully. Part of the apparent improvement may stem from more aggressive rejection of difficult minority-class samples, enhancing global safety metrics while potentially reducing sensitivity in clinically critical cases. These results should be interpreted with caution: they indicate a positive but incomplete reliability gain, with residual instability and no evidence of generalization beyond the excluded-class OOD setting
+
+In West African deployment settings, where cardiologist availability is limited and single-lead ECG devices are common, cautious model behaviour has direct operational value: the \texttt{hybrid} model reaches AURC \(=0.0149\pm0.0096\) and SelAcc \(=0.9805\pm0.0135\), so that consistent deferral of uncertain cases can reduce unnecessary expert review on straightforward traces while preserving attention for ambiguous ones. Trade-offs nonetheless remain tangible: mean OOD AUROC \(=0.6037\pm0.1547\) indicates real but unstable progress, and seed 46 (OOD AUROC \(=0.3453\)) shows why deployment cannot rely on averages alone, so calibration safeguards and continuous monitoring are necessary when acquisition artefacts are frequent. We therefore position the model as a triage decision-support tool under medical supervision (not a replacement for cardiology judgement), and not intended for autonomous diagnosis on uncontrolled signals such as prehospital emergency, consumer-grade recording, or severely corrupted traces. A practical open question remains: what minimum per-seed OOD threshold should be required before supervised clinical use?
+
+The OOD evaluation relies on an excluded-class protocol, which ensures controlled comparison but does not capture real-world distribution shifts such as noise, sensor drift, or population variability. The dataset is also limited to a single source (MIT-BIH), with underrepresented minority classes, particularly \texttt{F}, restricting strong clinical conclusions at class level. Despite multi-seed evaluation, performance variability across runs remains, indicating that the observed average gains are not fully stable. These limitations highlight the need for broader external validation before deployment.
+
+\section{Conclusion}
+This work shows that a unified Hybrid Bayesian-Evidential framework can improve the global reliability trade-off for ECG classification when ID performance, calibration, and OOD behaviour are evaluated jointly. Beyond the performance gain, the main contribution lies in a structured and reproducible evaluation protocol (fair backbone-controlled comparisons and systematic multi-seed analysis) that grounds reliability claims not only in average improvements but also in variability-aware evidence, addressing a critical gap in current medical AI evaluation. The model achieves consistent average improvement across key reliability metrics while explicitly revealing residual instability under certain initializations; this dual insight of performance gain coupled with transparency on limitations is central to the study. Future work will focus on large-scale external validation (PTB-XL), integration of multi-centre datasets from Senegal, and prospective evaluation under real-world distribution shifts.
+
+\subsubsection*{Acknowledgments.}
+To enhance the clarity and coherence of the paper, AI-assisted tools (DeepL and Grammarly) were used to improve readability and language. All technical content, experiments, and conclusions are the sole responsibility of the authors.
+
+\subsubsection*{Disclosure of Interests.}
+The authors have no competing interests to declare that are relevant to the content of this article.
+
+\bibliographystyle{splncs04}
+\bibliography{references_ecg_uncertainty}
+
+\end{document}

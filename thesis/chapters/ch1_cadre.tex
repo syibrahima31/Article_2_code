@@ -1,0 +1,846 @@
+% =====================================================================
+% CHAPITRE 1 — L'incertitude en apprentissage profond appliqué à l'ECG
+% État        : [RÉALISÉ]
+% Rédaction   : v1 le 25/09/2026 (refonte de l'Article 1)
+%               v2 le 25/09/2026 — réalignée sur plan/PlanTheseECG_ISy_v6.tex :
+%               §1.1.3 chaîne de mesure (R2), coût concret (O4), positionnement
+%               orthogonal vs. calibration épistémique 2026, chiffres réels des
+%               chap. 4 et 5, table verrous ↔ questions ↔ suivi comité.
+% Source      : Article 1 — Survey UQ ECG (ICICT 2026, accepté)
+% Fichier src : papers/paper_0/ICICT_2026_paper_542.pdf
+% Répond à    : pose le cadre de Q0
+% Note        : ce chapitre ne défend aucune contribution propre ; il
+%               installe le vocabulaire et, surtout, isole les verrous
+%               qui motivent les chapitres 4, 5 et 6. La §1.4.5 porte
+%               l'argument charnière de la thèse : aucune métrique
+%               standard n'évalue la décomposition elle-même.
+%               Répond à la recommandation R1 du comité (11/02/2026).
+% =====================================================================
+\chapter{L'incertitude en apprentissage profond appliqué à l'ECG}
+\chaptermark{Incertitude et apprentissage profond en ECG}
+\label{chap:cadre}
+
+L'électrocardiogramme est le premier examen cardiologique au monde par le nombre
+d'enregistrements produits, et l'un des rares à être à la fois non invasif, peu coûteux
+et immédiatement disponible. Cette abondance a fait de l'ECG un terrain privilégié
+pour l'apprentissage profond : depuis la fin des années 2010, des réseaux entraînés
+de bout en bout atteignent, sur certaines tâches de classification, des performances
+comparables à celles de cardiologues~\cite{hannun2019cardiologist,ribeiro2020automatic}.
+Ce succès mesuré en exactitude s'est toutefois accompagné d'un constat persistant :
+ces modèles ne disent pas ce qu'ils ignorent. Un réseau déterministe produit pour
+chaque battement une distribution softmax dont rien ne garantit qu'elle soit
+interprétable comme une probabilité, et qui reste élevée sur des signaux bruités,
+sur des morphologies absentes de l'entraînement, ou sur des tracés provenant d'un
+appareil jamais rencontré~\cite{guo2017calibration,hein2019relu}.
+
+C'est ce décalage entre performance et fiabilité qui a motivé le transfert, vers
+l'analyse ECG, des méthodes de quantification d'incertitude (\emph{uncertainty
+quantification}, UQ) développées en apprentissage profond. Le présent chapitre en
+dresse le cadre. Il reprend et réorganise l'Article~1 de cette thèse~\cite{sy2026survey},
+en le recentrant sur une question que la revue de littérature laissait ouverte et
+qui structure l'ensemble du manuscrit : \emph{les quantités que ces méthodes
+produisent mesurent-elles ce qu'on leur fait dire ?}
+
+Le plan du chapitre suit cette progression. La section~\ref{sec:signal} caractérise
+le signal ECG et recense ses sources de variabilité, car ce sont elles qui donnent
+un contenu concret à la notion d'incertitude dans ce domaine. La
+section~\ref{sec:familles} présente les familles méthodologiques de quantification
+d'incertitude et les situe les unes par rapport aux autres. La
+section~\ref{sec:typologie} expose la typologie épistémique/aléatoire, son
+formalisme et sa portée clinique, puis explicite ce qu'elle présuppose. La
+section~\ref{sec:metriques} passe en revue les métriques de fiabilité usuelles et
+montre ce qu'aucune d'entre elles n'évalue. La section~\ref{sec:verrous} en dégage
+les verrous ouverts, qui définissent les questions de recherche traitées dans la
+suite du manuscrit.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch1_pipeline.png}
+\caption[Chaîne d'interprétation ECG, avec et sans estimation d'incertitude]{Chaîne
+d'interprétation ECG, avec et sans estimation d'incertitude. La voie
+déterministe produit une classe et un score de confiance dont rien ne garantit
+qu'il soit interprétable comme une probabilité ; la voie probabiliste produit une
+distribution prédictive dont on extrait des estimations séparées d'incertitude
+épistémique et aléatoire. C'est cette seconde promesse --- la séparation, et non
+la distribution --- que le chapitre~\ref{chap:identifiabilite} met à l'épreuve.
+Figure reprise de l'Article~1~\cite{sy2026survey}.}
+\label{fig:pipeline-ch1}
+\end{figure}
+
+\section{Le signal ECG et ses sources de variabilité}
+\label{sec:signal}
+
+\subsection{Genèse et morphologie}
+
+L'ECG enregistre, à la surface du corps, la projection du champ électrique engendré
+par la dépolarisation et la repolarisation du myocarde. Chaque cycle cardiaque y
+apparaît sous la forme d'une séquence stéréotypée : l'onde P (dépolarisation
+auriculaire), le complexe QRS (dépolarisation ventriculaire) et l'onde T
+(repolarisation ventriculaire), séparés par des intervalles dont les durées
+— PR, QT, RR — portent une part importante de l'information diagnostique. Le
+diagnostic automatisé exploite conjointement deux registres : la morphologie
+locale de ces ondes et la structure temporelle de leur succession.
+
+Cette double nature explique la géométrie des architectures employées. Les réseaux
+convolutifs unidimensionnels capturent efficacement la morphologie locale, tandis
+que les modèles récurrents puis attentionnels modélisent les dépendances à longue
+portée entre battements. Le chapitre~\ref{chap:benchmark} revient en détail sur ces
+familles d'architectures ; on retient ici qu'aucune d'elles ne modifie la nature du
+problème posé par l'incertitude.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch1_timeline.png}
+\caption[Évolution des modèles d'analyse ECG]{Évolution des modèles d'analyse
+ECG, de l'ingénierie de traits à l'apprentissage évidentiel. Chaque étape a
+déplacé le curseur de la performance ; la dernière est la seule à porter sur ce
+que le modèle dit de sa propre confiance. Figure reprise de
+l'Article~1~\cite{sy2026survey}.}
+\label{fig:timeline-ch1}
+\end{figure}
+
+\subsection{Quatre régimes de variabilité}
+
+La difficulté propre à l'ECG tient à ce que la variabilité du signal provient de
+sources hétérogènes, dont les implications opérationnelles diffèrent. Il est utile
+d'en distinguer quatre régimes.
+
+\paragraph{Variabilité physiologique inter- et intra-patient.}
+La morphologie d'un tracé dépend de l'anatomie thoracique, de l'âge, du sexe, de la
+masse corporelle, du traitement médicamenteux, de l'état hydro-électrolytique et du
+cycle veille/sommeil. Deux enregistrements du même patient à quelques heures
+d'intervalle ne sont pas superposables. Cette variabilité n'est pas du bruit : elle
+est une propriété du phénomène observé, et elle impose que les protocoles
+d'évaluation séparent les patients entre entraînement et test — un point sur lequel
+la littérature ECG a longtemps été négligente, et que le
+chapitre~\ref{chap:hybride} traite comme une contrainte de protocole.
+
+\paragraph{Artéfacts et qualité d'acquisition.}
+Dérive de la ligne de base, interférence secteur à 50 ou 60~Hz, activité
+électromyographique, décollement ou permutation d'électrodes : ces perturbations
+dégradent le rapport signal sur bruit sans altérer la physiologie sous-jacente.
+Elles définissent un régime où l'information nécessaire au diagnostic est
+partiellement absente du signal lui-même, quelle que soit la qualité du modèle.
+La section~\ref{sec:chaine} les reprend en détail, en suivant la chaîne
+d'acquisition plutôt que la typologie des perturbations.
+
+\paragraph{Hétérogénéité technique entre sources.}
+Les fréquences d'échantillonnage (360~Hz pour MIT-BIH, 500~Hz pour PTB-XL), le
+nombre de dérivations (1, 6 ou 12), les chaînes de filtrage analogique et les
+procédures de calibration diffèrent d'une base à l'autre. Il en résulte des
+décalages de distribution systématiques qui rendent le transfert inter-bases
+difficile et qui constituent, en pratique, le principal obstacle à toute
+affirmation de généralisation~\cite{wagner2020ptbxl,strodthoff2021deep}.
+
+\paragraph{Déséquilibre et rareté des classes.}
+Les arythmies cliniquement les plus critiques sont les moins représentées. Sur
+MIT-BIH, les classes de la convention AAMI se répartissent très inégalement, et les
+battements de fusion ou inclassables ne comptent que pour quelques centaines
+d'exemples~\cite{moody2001impact,dechazal2004automatic}. Un modèle entraîné sur une
+telle distribution apprend une frontière de décision dont la confiance n'est pas
+homogène sur l'espace des classes, et cette hétérogénéité est invisible dans une
+exactitude agrégée.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Sources de variabilité du signal ECG et conduite à tenir attendue. La
+dernière colonne anticipe la typologie de la section~\ref{sec:typologie} : c'est
+précisément cette correspondance, postulée par la littérature, dont le
+chapitre~\ref{chap:identifiabilite} met la validité à l'épreuve.}
+\label{tab:variabilite}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.2cm}@{}}
+\toprule
+\textbf{Source} & \textbf{Exemples} & \textbf{Conduite attendue} \\
+\midrule
+Physiologique & Variabilité inter-patients, médication, état hémodynamique
+  & Intégrer le contexte clinique ; élargir la couverture de la cohorte \\
+Artéfactuelle & Bruit EMG, secteur, dérive de ligne de base, électrode débranchée
+  & Réacquérir le tracé ; pondérer l'alerte \\
+Technique & Fréquence d'échantillonnage, dérivations, appareil
+  & Recalibrer ; documenter le domaine de validité \\
+Statistique & Classes rares, sous-représentation de populations
+  & Solliciter un avis spécialisé ; compléter le jeu d'entraînement \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sources d'erreur de la chaîne de mesure}
+\label{sec:chaine}
+
+Le régime artéfactuel mérite un traitement séparé, pour deux raisons. D'abord
+parce qu'il est le seul dont la correction ne passe ni par un meilleur modèle ni
+par davantage de données, mais par un geste : refaire le tracé. Ensuite parce
+qu'il est le seul dont on puisse dire, sans hypothèse supplémentaire, qu'il
+alimente l'incertitude \emph{aléatoire} au sens de la
+section~\ref{sec:typologie} --- ce qui en fait le point d'ancrage le plus sûr de
+toute la typologie. On suit ici la chaîne d'acquisition, de l'électrode au
+fichier.
+
+\paragraph{Placement des électrodes.}
+Un déplacement de quelques centimètres des électrodes précordiales modifie
+l'amplitude relative des dérivations et peut simuler ou masquer un aspect de
+nécrose. La permutation de deux électrodes de membre inverse la polarité d'une
+dérivation entière. Ces erreurs ne dégradent pas le rapport signal sur bruit :
+elles produisent un tracé \emph{propre mais faux}, ce qui les rend
+particulièrement difficiles à détecter automatiquement, et explique qu'un modèle
+puisse y rester confiant.
+
+\paragraph{Impédance de contact peau--électrode.}
+Une préparation cutanée insuffisante, un gel sec ou une sudation importante font
+monter l'impédance de contact, ce qui atténue le signal utile et amplifie le
+couplage capacitif avec le secteur. L'effet est une perte de rapport signal sur
+bruit non uniforme entre dérivations : certaines restent exploitables, d'autres
+non, et une architecture multi-dérivations qui agrège sans pondérer propage
+l'information dégradée.
+
+\paragraph{Dérive de la ligne de base.}
+La respiration, les mouvements lents du thorax et les variations d'impédance
+induisent une composante basse fréquence, typiquement en deçà de 0{,}5~Hz, qui
+déplace le segment ST. Le filtrage passe-haut la supprime, mais un filtre trop
+agressif déforme à son tour ce même segment : la correction et l'artéfact
+affectent la même portion du tracé, celle dont dépend le diagnostic d'ischémie.
+
+\paragraph{Mouvement du patient et activité musculaire.}
+Le mouvement produit des transitoires de grande amplitude, l'activité
+électromyographique un bruit large bande recouvrant la bande utile du QRS. Ni
+l'un ni l'autre ne se sépare proprement du signal par filtrage linéaire, ce qui
+en fait le cas le plus défavorable : l'information est détruite, non masquée.
+
+\paragraph{Quantification et chaîne numérique.}
+Fréquence d'échantillonnage, résolution du convertisseur, filtrage anti-repliement
+et compression fixent une borne inférieure à la finesse des mesures temporelles.
+Un intervalle QT mesuré à 360~Hz n'a pas la même résolution qu'à 500~Hz, et cette
+différence est systématique entre bases --- elle relève donc autant du régime
+technique que du régime artéfactuel.
+
+\medskip
+Ces cinq sources partagent une propriété : elles bornent l'information disponible
+\emph{en amont} du modèle. Aucune quantité d'entraînement supplémentaire ne les
+résout, ce qui est la définition même de l'incertitude aléatoire. C'est pourquoi
+le manuscrit les traite comme le versant vérifiable de la typologie : au
+chapitre~\ref{chap:garanties}, elles sont injectées de façon contrôlée --- bruit
+de ligne de base, électrodes débranchées, artéfacts de mouvement du
+\emph{MIT-BIH Noise Stress Test} --- pour tester si la composante $\Ual$ des
+modèles y répond effectivement. Ce protocole n'est pas encore implémenté à la
+date de rédaction ; il est signalé comme tel au chapitre~\ref{chap:synthese}.
+
+\subsection{Jeux de données de référence}
+
+La quasi-totalité de la littérature UQ appliquée à l'ECG s'appuie sur un petit
+nombre de bases publiques. MIT-BIH~\cite{moody2001impact}, diffusée via
+PhysioNet~\cite{goldberger2000physiobank}, reste la référence historique pour la
+détection d'arythmies au niveau du battement : 48~enregistrements bi-dérivation
+annotés battement par battement, sur lesquels s'est construite la convention
+d'évaluation inter-patients~\cite{dechazal2004automatic}. PTB-XL~\cite{wagner2020ptbxl}
+en constitue le pendant moderne, avec près de 22\,000 tracés 12~dérivations et
+71~étiquettes diagnostiques, accompagné d'un protocole de référence pour
+l'apprentissage profond~\cite{strodthoff2021deep}.
+
+Ces deux bases ne sont pas interchangeables : elles diffèrent par la granularité de
+l'annotation (battement contre enregistrement), par le nombre de dérivations et par
+la nature de la tâche. Le présent manuscrit s'appuie sur MIT-BIH pour l'ensemble
+des résultats publiés des chapitres~\ref{chap:hybride} et~\ref{chap:benchmark} ;
+l'intégration de PTB-XL constitue le chantier signalé en
+section~\ref{sec:verrous} et conditionne toute affirmation de généralisation.
+
+Un point mérite d'être souligné dès maintenant, car il pèse sur tout le manuscrit :
+\emph{aucune de ces bases ne fournit d'annotation d'incertitude}. Il n'y existe ni
+score de confiance d'expert, ni mesure de désaccord inter-annotateurs, ni étiquette
+d'ambiguïté diagnostique. On dispose donc d'une vérité terrain pour la classe, mais
+d'aucune vérité terrain pour l'incertitude — ce qui interdit d'évaluer directement
+une estimation d'incertitude et oblige à passer par des critères indirects. Ce
+manque est à la racine du verrou traité au chapitre~\ref{chap:identifiabilite}.
+
+\section{Familles méthodologiques de quantification d'incertitude}
+\label{sec:familles}
+
+Les méthodes de quantification d'incertitude en apprentissage profond se laissent
+regrouper selon le \emph{mécanisme} par lequel elles produisent autre chose qu'un
+point : une distribution sur les paramètres, une distribution sur les distributions,
+ou une agrégation de modèles. Cette section suit ce découpage, en signalant à chaque
+fois le coût et la limite propres à chaque famille.
+
+\subsection{Le cadre bayésien}
+
+Un réseau déterministe calcule $p(y \mid x, w^\star)$ pour un jeu de poids
+$w^\star$ obtenu par minimisation d'un risque empirique. Cette formulation traite
+les paramètres comme connus avec certitude. L'approche bayésienne lève cette
+hypothèse en munissant les poids d'une distribution a posteriori $p(w \mid
+\mathcal{D})$ étant donné les données d'entraînement $\mathcal{D}$, et en
+marginalisant :
+\begin{equation}
+\label{eq:predictive-bayes}
+p(y \mid x, \mathcal{D}) \;=\; \int p(y \mid x, w)\, p(w \mid \mathcal{D})\, \mathrm{d}w .
+\end{equation}
+Le modèle ne produit plus une prédiction mais une distribution prédictive, dont la
+dispersion reflète à la fois l'ambiguïté de l'entrée et l'indétermination des
+paramètres. La postérieure exacte étant hors d'atteinte en grande dimension, trois
+approximations dominent la pratique.
+
+\paragraph{Inférence variationnelle.}
+On substitue à $p(w \mid \mathcal{D})$ une famille paramétrique $q_\theta(w)$,
+typiquement gaussienne factorisée, et l'on ajuste $\theta$ en minimisant
+$\KL\big(q_\theta(w) \,\|\, p(w \mid \mathcal{D})\big)$, ce qui revient à maximiser
+la borne inférieure de l'évidence
+\begin{equation}
+\label{eq:elbo}
+\mathcal{L}_{\mathrm{ELBO}}(\theta)
+ \;=\; \E_{q_\theta(w)}\big[\log p(\mathcal{D} \mid w)\big]
+ \;-\; \KL\big(q_\theta(w) \,\|\, p(w)\big).
+\end{equation}
+L'algorithme \emph{Bayes by Backprop}~\cite{blundell2015weight} en fournit une mise
+en \oe uvre par reparamétrisation, compatible avec la rétropropagation. Le coût est
+un doublement du nombre de paramètres et une convergence sensiblement plus lente ;
+en contrepartie, la famille variationnelle est explicite et contrôlable. C'est
+cette voie qu'emprunte le modèle du chapitre~\ref{chap:hybride}.
+
+\paragraph{MC-dropout.}
+Gal et Ghahramani~\cite{gal2016dropout} montrent que le dropout appliqué à
+l'inférence peut s'interpréter comme une inférence variationnelle approchée. En
+maintenant le dropout actif au test et en effectuant $T$ passes avant, on obtient un
+échantillon $\{f(x; w_t)\}_{t=1}^{T}$ dont la dispersion estime l'incertitude :
+\begin{equation}
+\label{eq:mcdropout}
+\Unc_{\mathrm{MC}}(x) \;=\; \frac{1}{T}\sum_{t=1}^{T} \Big( f(x; w_t) - \bar{f}(x) \Big)^{2},
+\qquad \bar{f}(x) = \frac{1}{T}\sum_{t=1}^{T} f(x; w_t).
+\end{equation}
+Son attrait est de ne demander aucune modification d'architecture. Son défaut est
+que la postérieure implicite ainsi définie dépend du taux de dropout et de son
+placement, et qu'elle sous-estime l'incertitude sur les réseaux
+profonds~\cite{ovadia2019can}.
+
+\paragraph{Ensembles profonds.}
+On entraîne $M$ modèles à initialisations indépendantes et l'on moyenne leurs
+sorties~\cite{lakshminarayanan2017simple} :
+\begin{equation}
+\label{eq:ensemble}
+p(y \mid x, \mathcal{D}) \;\approx\; \frac{1}{M}\sum_{m=1}^{M} p(y \mid x, w_m).
+\end{equation}
+Bien que d'origine non bayésienne, ce procédé s'analyse comme une marginalisation
+approchée qui explore plusieurs bassins d'attraction de la fonction de
+perte~\cite{wilson2020bayesian}, ce qui explique qu'il domine empiriquement les
+autres approximations en calibration comme en robustesse au décalage de
+distribution~\cite{ovadia2019can}. Son coût — $M$ entraînements et $M$ inférences —
+l'exclut en revanche des applications embarquées, qui constituent une part
+importante des usages visés en cardiologie ambulatoire.
+
+\subsection{Approches de second ordre sans échantillonnage}
+
+Toutes les méthodes précédentes partagent un défaut opérationnel : elles exigent
+plusieurs passes avant. Une seconde famille l'évite en faisant prédire au réseau,
+non plus une distribution sur les classes, mais les paramètres d'une distribution
+\emph{sur} les distributions de classes. Pour un problème à $K$ classes, la sortie
+du réseau est un vecteur de concentration $\alpha = (\alpha_1, \dots, \alpha_K)$,
+$\alpha_k > 0$, définissant une loi de Dirichlet $\Dir(\alpha)$ sur le simplexe. La
+probabilité prédictive et la concentration totale s'écrivent
+\begin{equation}
+\label{eq:dirichlet}
+p(y = k \mid x) \;=\; \frac{\alpha_k}{S}, \qquad S \;=\; \sum_{j=1}^{K}\alpha_j .
+\end{equation}
+$S$ joue le rôle d'une quantité de preuve : une concentration élevée correspond à
+une distribution piquée, donc à une prédiction assurée ; une concentration proche de
+$K$ correspond à une Dirichlet plate, c'est-à-dire à une ignorance déclarée.
+
+Les \emph{prior networks}~\cite{malinin2018prior} entraînent explicitement cette
+distribution à être plate hors distribution et piquée en distribution, au moyen
+d'exemples hors distribution fournis pendant l'entraînement. L'\emph{evidential deep
+learning} (EDL)~\cite{sensoy2018evidential} s'en dispense et réinterprète les
+$\alpha_k$ dans le vocabulaire de la logique subjective~\cite{josang2016subjective} :
+en posant $e_k = \alpha_k - 1$ la preuve en faveur de la classe $k$, on décompose la
+sortie en masses de croyance $b_k$ et en ignorance résiduelle $u$,
+\begin{equation}
+\label{eq:subjective}
+b_k \;=\; \frac{e_k}{S}, \qquad u \;=\; \frac{K}{S}, \qquad u + \sum_{k=1}^{K} b_k = 1 .
+\end{equation}
+L'objectif d'apprentissage combine un terme de vraisemblance évidentielle et une
+régularisation qui pénalise la preuve accordée aux classes erronées en rapprochant
+la Dirichlet de l'uniforme :
+\begin{equation}
+\label{eq:edl-loss}
+\mathcal{L} \;=\; \mathcal{L}_{\mathrm{evid}} \;+\; \lambda_t \, \mathcal{L}_{\KL},
+\end{equation}
+où $\lambda_t$ croît au cours de l'entraînement pour éviter que la régularisation
+n'écrase la preuve avant que le modèle n'ait appris. L'avantage décisif est le
+coût : une seule passe avant suffit pour obtenir conjointement une prédiction et une
+mesure d'ignorance. Le prix est une dépendance forte au choix de $\lambda_t$ et à sa
+programmation, et une robustesse moindre sous décalage prononcé ; des travaux
+récents ont d'ailleurs montré que le succès empirique de la régression évidentielle
+tient moins à sa justification théorique qu'à un effet de
+régularisation~\cite{meinert2023unreasonable} — une mise en garde qui vaut aussi
+pour la classification et sur laquelle le chapitre~\ref{chap:identifiabilite}
+reviendra.
+
+\paragraph{Croyance, ignorance et conflit.}
+Il convient d'être précis sur un point de vocabulaire que la littérature appliquée
+brouille souvent. La relation~\eqref{eq:subjective} fait intervenir deux quantités,
+la croyance et l'ignorance, et elle les contraint à sommer à un. Le \emph{conflit},
+troisième notion du vocabulaire de la logique subjective et de la théorie de
+Dempster-Shafer, n'apparaît pas dans une opinion isolée : il ne se définit qu'au
+moment de \emph{fusionner} plusieurs opinions issues de sources distinctes. Une
+sortie évidentielle unique ne peut donc pas, par construction, exprimer un conflit.
+C'est exactement ce constat qui motive le chapitre~\ref{chap:conflit}, où deux
+modalités — le tracé et le compte rendu clinique — peuvent se contredire sans que
+ni l'ignorance ni le bruit n'en rendent compte.
+
+\subsection{Approches hybrides}
+
+Les deux familles précédentes ne capturent pas la même chose : la première porte sur
+l'indétermination des paramètres, la seconde sur la quantité de preuve contenue dans
+l'entrée. Rien n'interdit de les superposer. Une architecture hybride place des
+couches bayésiennes à l'intérieur du réseau et une tête de Dirichlet en sortie, ce
+qui définit une hiérarchie à deux niveaux :
+\begin{equation}
+\label{eq:hybride}
+p(y \mid x, \mathcal{D}) \;=\; \int \Dir\big(y \mid \alpha(x, w)\big)\, p(w \mid \mathcal{D})\, \mathrm{d}w .
+\end{equation}
+Le modèle produit alors une distribution sur les prédictions \emph{et} une
+distribution sur la confiance. C'est l'objet construit au
+chapitre~\ref{chap:hybride}, et c'est également l'objet dont les
+chapitres~\ref{chap:identifiabilite} à~\ref{chap:conflit} interrogent la validité.
+On notera dès à présent que l'équation~\eqref{eq:hybride} superpose deux sources de
+stochasticité : le tirage de $w$ et la dispersion de la Dirichlet conditionnelle.
+Que ces deux sources soient séparément récupérables à partir de la seule
+distribution prédictive n'a rien d'évident — et c'est précisément la question
+posée au chapitre~\ref{chap:identifiabilite}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Familles méthodologiques de quantification d'incertitude. Le classement
+est fait par mécanisme, non par performance : le
+chapitre~\ref{chap:benchmark} montre que les écarts d'exactitude entre ces familles
+sont faibles devant les écarts de comportement sous décalage. Le nombre de passes
+est donné pour le protocole retenu dans ce manuscrit ($T = 30$ échantillons,
+$M = 5$ membres), qui sert de base au chiffrage du coût d'inférence au
+chapitre~\ref{chap:benchmark}.}
+\label{tab:familles}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.6cm}c>{\raggedright\arraybackslash}p{3.5cm}@{}}
+\toprule
+\textbf{Famille} & \textbf{Principe} & \textbf{Passes} & \textbf{Limite principale} \\
+\midrule
+Inférence variationnelle & Postérieure paramétrique sur les poids & $T = 30$
+  & Coût mémoire, convergence lente \\
+MC-dropout & Postérieure implicite via dropout & $T = 30$
+  & Postérieure non contrôlée ; sous-estimation \\
+Ensembles profonds & Agrégation de modèles indépendants & $M = 5$
+  & $M$ entraînements complets ; inapplicable en embarqué \\
+Dirichlet / EDL & Loi sur le simplexe des classes & $1$
+  & Sensibilité à $\lambda_t$ ; fragilité hors distribution \\
+Hybride bayésien--évidentiel & Dirichlet à poids stochastiques & $T = 30$
+  & Complexité ; validité de la séparation non établie \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{La typologie épistémique / aléatoire}
+\label{sec:typologie}
+
+\subsection{Définitions}
+
+La distinction la plus utilisée pour interpréter ces sorties oppose deux natures
+d'incertitude~\cite{hullermeier2021aleatoric}. L'incertitude \emph{épistémique},
+notée $\Uep$, tient à l'ignorance du modèle : elle provient d'une couverture
+insuffisante des données d'entraînement et, en principe, décroît à mesure que l'on
+observe davantage. L'incertitude \emph{aléatoire}, notée $\Ual$, tient à la
+variabilité intrinsèque du phénomène et du dispositif de mesure : elle subsiste même
+sous un modèle parfait et une quantité illimitée de données.
+
+Reportée sur le tableau~\ref{tab:variabilite}, cette typologie propose une lecture
+immédiate : les régimes statistique et technique relèveraient de $\Uep$, le régime
+artéfactuel de $\Ual$, le régime physiologique se répartissant entre les deux. C'est
+cette lecture qui donne à la décomposition son intérêt clinique — et c'est elle
+qu'il faudra justifier.
+
+\subsection{Décomposition de l'incertitude prédictive}
+
+Pour un modèle bayésien, la typologie se traduit par une identité exacte portant sur
+l'entropie de la distribution prédictive. En notant $p(y \mid x, w)$ la prédiction
+conditionnelle aux poids et $\bar{p}(y \mid x) = \E_{p(w \mid \mathcal{D})}[p(y \mid x, w)]$
+la prédictive marginale, on a
+\begin{equation}
+\label{eq:decomposition}
+\underbrace{\mathrm{H}\big[\bar{p}(y \mid x)\big]}_{\textstyle \Unc \ \text{(totale)}}
+\;=\;
+\underbrace{\E_{p(w \mid \mathcal{D})}\Big[\mathrm{H}\big[p(y \mid x, w)\big]\Big]}_{\textstyle \Ual \ \text{(aléatoire)}}
+\;+\;
+\underbrace{\mathrm{I}\big(y ; w \mid x, \mathcal{D}\big)}_{\textstyle \Uep \ \text{(épistémique)}} ,
+\end{equation}
+où $\mathrm{I}$ désigne l'information mutuelle entre l'étiquette et les poids. La
+lecture usuelle en est la suivante : le premier terme mesure l'ambiguïté qui
+subsiste en moyenne \emph{une fois les poids fixés}, donc ce que la connaissance des
+paramètres ne résout pas ; le second mesure le \emph{désaccord} entre les
+hypothèses compatibles avec les données, donc ce qu'une information supplémentaire
+pourrait résoudre. Dans le cas hybride~\eqref{eq:hybride}, une décomposition
+analogue s'obtient en exploitant la forme close des moments de la
+Dirichlet~\cite{sensoy2018evidential} ; le chapitre~\ref{chap:hybride} en donne
+l'expression exacte pour le modèle étudié.
+
+\subsection{Portée clinique}
+
+L'intérêt de cette séparation n'est pas théorique : elle prescrit deux conduites
+différentes. Une incertitude épistémique élevée signale que le tracé se situe hors
+du domaine appris — arythmie rare, appareil inconnu, population sous-représentée —
+et la conduite appropriée est l'escalade vers un avis spécialisé, accompagnée d'un
+enrichissement du jeu d'entraînement. Une incertitude aléatoire élevée signale que
+le tracé lui-même ne porte pas l'information nécessaire — artéfact de mouvement,
+électrode débranchée — et la conduite appropriée est la réacquisition du signal,
+qui ne coûte presque rien. Confondre les deux conduit soit à mobiliser inutilement
+un cardiologue pour un tracé qu'il suffisait de refaire, soit à refaire indéfiniment
+un tracé dont le modèle ne sait rien dire.
+
+C'est sur cette prescription différenciée que repose l'argument de déploiement des
+systèmes d'aide à la décision fondés sur l'incertitude, et c'est elle qui justifie
+l'effort méthodologique retracé plus haut. Le chapitre~\ref{chap:garanties} la
+reprend sous forme de règles d'orientation explicites.
+
+\subsection{Ce que la typologie présuppose}
+\label{sec:presuppose}
+
+L'équation~\eqref{eq:decomposition} est une identité : elle est vraie par
+construction, pour toute postérieure, y compris une postérieure arbitrairement
+mauvaise. C'est là que se loge la difficulté, et il faut l'énoncer sans détour.
+
+Les deux termes de~\eqref{eq:decomposition} sont définis \emph{relativement} à une
+classe de modèles et à une postérieure approchée. Rien, dans l'identité elle-même,
+ne garantit qu'ils correspondent aux notions qu'ils sont censés mesurer. Si la
+postérieure variationnelle s'effondre sur un mode unique, le terme d'information
+mutuelle tend vers zéro : le modèle déclare une ignorance nulle, non parce qu'il
+sait, mais parce qu'il a cessé d'explorer. Symétriquement, si la régularisation KL
+domine, la postérieure revient vers son a priori et le même terme devient une
+propriété de l'a priori plutôt qu'une propriété des données. Dans les deux cas
+l'identité reste exacte et la décomposition reste calculable — elle est simplement
+vide.
+
+Cette objection n'est pas propre au cas hybride. Bengs, Hüllermeier et
+Waegeman~\cite{bengs2022pitfalls,bengs2023second} ont établi que les procédures
+d'apprentissage par minimisation de perte usuelles n'incitent pas les apprenants de
+second ordre à produire des estimations épistémiques fidèles : aucune règle de score
+propre standard ne récompense la justesse de la composante épistémique, de sorte que
+celle-ci n'est contrainte que de façon indirecte. La critique porte donc sur le
+principe même de l'entraînement, et elle s'applique aux modèles construits aux
+chapitres~\ref{chap:hybride} et~\ref{chap:benchmark} de ce manuscrit.
+
+Il faut toutefois distinguer cette question d'une autre, qui lui ressemble et avec
+laquelle elle est régulièrement confondue. La littérature de 2026 sur la
+\emph{calibration épistémique} des classifieurs du second ordre demande si la
+quantité annoncée comme épistémique est numériquement juste, \emph{une distribution
+du second ordre étant donnée}. C'est une question de justesse, posée en aval. La
+question posée ici est celle de l'\emph{attribution} : deux canaux concurrents ---
+les poids stochastiques et la tête évidentielle --- produisent conjointement la
+dispersion observée, et il s'agit de savoir si leurs contributions respectives sont
+séparément récupérables. Les deux critères sont orthogonaux : un modèle peut être
+épistémiquement bien calibré et non identifiable, et réciproquement. Le
+chapitre~\ref{chap:identifiabilite} cite le premier comme acquis et revendique le
+second.
+
+Deux conséquences en découlent, qui orientent la suite. D'une part, la validité de
+la décomposition est une \emph{propriété du modèle entraîné}, et non une propriété
+de la méthode : elle doit être vérifiée modèle par modèle. D'autre part, cette
+vérification appelle un critère qui n'existe pas encore sous forme opérationnelle.
+Le construire est l'objet du chapitre~\ref{chap:identifiabilite}.
+
+\section{Métriques de fiabilité}
+\label{sec:metriques}
+
+Évaluer une estimation d'incertitude suppose de choisir ce que l'on mesure. La
+littérature s'est stabilisée autour de quatre familles de critères, que cette
+section parcourt avant d'expliciter, en~\ref{sec:angle-mort}, ce qu'aucune d'elles
+ne couvre.
+
+\subsection{Calibration}
+
+Un modèle est \emph{calibré} si, parmi les prédictions émises avec une confiance
+$c$, une proportion $c$ se révèle correcte. L'estimateur usuel de l'écart à cette
+propriété est l'erreur de calibration espérée, obtenue en partitionnant les
+prédictions en $B$ intervalles de confiance $\{\mathcal{B}_b\}$ :
+\begin{equation}
+\label{eq:ece}
+\mathrm{ECE} \;=\; \sum_{b=1}^{B} \frac{|\mathcal{B}_b|}{n}
+   \Big| \mathrm{acc}(\mathcal{B}_b) - \mathrm{conf}(\mathcal{B}_b) \Big| .
+\end{equation}
+Guo \emph{et al.}~\cite{guo2017calibration} ont établi que les réseaux profonds
+modernes sont systématiquement surconfiants, et que cette surconfiance s'aggrave
+avec la profondeur — un résultat qui a largement motivé l'adoption des méthodes de
+la section~\ref{sec:familles}. Ce diagnostic a depuis été nuancé : Minderer
+\emph{et al.}~\cite{minderer2021revisiting} montrent que les architectures les plus
+récentes sont mieux calibrées que les modèles convolutifs qui avaient servi à
+l'établir, ce qui invite à ne pas traiter la surconfiance comme une fatalité
+architecturale.
+
+L'ECE appelle par ailleurs deux réserves méthodologiques. Elle dépend du nombre et
+du découpage des intervalles, au point que deux protocoles raisonnables peuvent
+classer différemment deux modèles. Et elle n'est pas une règle de score propre : un
+modèle qui prédirait la fréquence marginale des classes pour toutes les entrées
+obtiendrait une ECE nulle sans porter la moindre information. On lui adjoint donc
+des règles propres — la log-vraisemblance négative et le score de Brier —
+\begin{equation}
+\label{eq:nll-brier}
+\mathrm{NLL} \;=\; -\frac{1}{n}\sum_{i=1}^{n} \log p(y_i \mid x_i),
+\qquad
+\mathrm{BS} \;=\; \frac{1}{n}\sum_{i=1}^{n} \sum_{k=1}^{K} \big(p_{ik} - \mathbb{1}[y_i = k]\big)^2 ,
+\end{equation}
+dont le minimum est atteint à la distribution vraie, et qui se décomposent en un
+terme de calibration et un terme de pouvoir discriminant. Les diagrammes de
+fiabilité en donnent la contrepartie graphique, plus informative que le scalaire.
+
+\subsection{Détection d'erreur et prédiction sélective}
+
+La calibration porte sur la confiance agrégée ; l'usage clinique porte sur le tri.
+La question opérationnelle est : \emph{le score d'incertitude ordonne-t-il
+correctement les prédictions, de sorte que rejeter les plus incertaines élimine
+préférentiellement les erreurs ?} On l'évalue par l'AUROC de détection d'erreur,
+qui traite l'incertitude comme un score binaire séparant prédictions correctes et
+incorrectes, et surtout par les courbes risque--couverture : pour chaque taux de
+couverture $\tau$, on rapporte le risque empirique sur la fraction $\tau$ des
+prédictions les plus sûres. L'aire sous cette courbe résume la qualité du tri, et
+sa lecture est directement opérationnelle — elle indique combien de tracés il faut
+déférer à un expert pour atteindre un taux d'erreur donné.
+
+Cette famille de critères est la plus proche de l'usage visé, et c'est elle que le
+chapitre~\ref{chap:garanties} prolonge en substituant à une performance empirique
+une garantie au sens de la prédiction conforme.
+
+\subsection{Détection hors distribution et robustesse au décalage}
+
+Le troisième critère évalue la capacité à reconnaître une entrée étrangère au
+domaine appris. Le protocole de référence~\cite{hendrycks2017baselineiclr} traite la
+confiance maximale comme un score de détection et rapporte l'AUROC ainsi que le taux
+de faux positifs à 95~\% de vrais positifs (FPR@95TPR). Des scores plus fins ont
+été proposés, fondés sur la distance de Mahalanobis dans l'espace des
+représentations~\cite{lee2018unified} ou sur une fonction d'énergie dérivée des
+logits~\cite{liu2020energy}, et l'exposition à des exemples aberrants pendant
+l'entraînement améliore sensiblement la détection~\cite{hendrycks2019outlier}.
+
+Deux résultats structurants encadrent cette famille. Hein
+\emph{et al.}~\cite{hein2019relu} montrent qu'un réseau à activations ReLU produit
+nécessairement des prédictions arbitrairement confiantes suffisamment loin des
+données : la surconfiance hors distribution n'est pas un défaut d'entraînement mais
+une conséquence de la classe de fonctions. Ovadia \emph{et al.}~\cite{ovadia2019can}
+établissent par ailleurs, sur un protocole de décalage progressif, que la qualité de
+la calibration en distribution ne prédit pas la qualité sous décalage, et que les
+ensembles profonds dominent les autres approches précisément dans ce régime. Ashukha
+\emph{et al.}~\cite{ashukha2020pitfalls} complètent ce tableau en montrant que
+plusieurs comparaisons publiées ne résistent pas à un protocole équitable en budget
+de calcul — un avertissement que le chapitre~\ref{chap:benchmark} prend au sérieux
+en imposant un protocole unifié et des graines partagées.
+
+\subsection{Synthèse des métriques}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Métriques usuelles d'évaluation de l'incertitude. Toutes portent sur
+l'incertitude \emph{totale} ou sur la prédiction ; la dernière colonne indique ce
+que chacune laisse hors de portée.}
+\label{tab:metriques}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{5.4cm}@{}}
+\toprule
+\textbf{Métrique} & \textbf{Ce qu'elle mesure} & \textbf{Angle mort} \\
+\midrule
+ECE & Écart confiance/exactitude par intervalle
+  & Non propre ; dépend du binning ; insensible à la composition de $\Unc$ \\
+NLL, Brier & Justesse probabiliste globale
+  & Agrègent calibration et discrimination ; ne séparent pas $\Uep$ de $\Ual$ \\
+AUROC erreur, courbe risque--couverture & Qualité du tri par incertitude
+  & Performance empirique, sans garantie ; n'exige pas que le tri soit fondé sur la bonne composante \\
+AUROC OOD, FPR@95TPR & Détection d'entrées étrangères
+  & Dépend du jeu OOD choisi ; un score total suffit à l'obtenir \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{L'angle mort : ce qu'aucune de ces métriques n'évalue}
+\label{sec:angle-mort}
+
+Le tableau~\ref{tab:metriques} appelle une lecture transversale, et c'est l'argument
+central de ce chapitre. \emph{Toutes ces métriques évaluent l'incertitude totale,
+ou la prédiction ; aucune n'évalue la décomposition.}
+
+L'ECE compare une confiance à une exactitude, et la confiance dérive de
+$\bar{p}(y \mid x)$, c'est-à-dire du membre de gauche
+de~\eqref{eq:decomposition} : elle est strictement invariante à la façon dont ce
+total se répartit entre $\Uep$ et $\Ual$. Le même raisonnement vaut pour la NLL et
+le score de Brier, qui ne portent que sur la prédictive marginale. L'AUROC de
+détection d'erreur et les courbes risque--couverture exigent que le score
+d'incertitude ordonne correctement les prédictions, mais un score total y parvient
+sans qu'aucune des deux composantes ne soit interprétable. Quant à l'AUROC hors
+distribution, elle est souvent invoquée comme validation \emph{indirecte} de la
+composante épistémique — au motif qu'une entrée hors distribution devrait la faire
+croître — mais l'implication ne vaut pas dans l'autre sens : une bonne détection
+n'établit pas que la quantité qui détecte soit bien l'ignorance du modèle, puisque
+l'incertitude totale détecte tout aussi bien.
+
+Il en résulte qu'un modèle peut être excellemment calibré, bien classé sur les
+courbes risque--couverture, performant en détection hors distribution, et produire
+malgré tout une décomposition dépourvue de sens. Cette possibilité n'est pas
+théorique, et elle est mesurée. Le chapitre~\ref{chap:identifiabilite} montre que
+les cinq modèles hybrides publiés sur MIT-BIH dans le cadre de cette thèse échouent
+au diagnostic d'identifiabilité : par effondrement de la postérieure variationnelle,
+dont le rapport d'échelles $\sigma_q/\sigma_p$ mesuré vaut $0{,}028$ pour une
+initialisation à $0{,}018$ --- le canal bayésien n'a donc pratiquement pas bougé de
+son point de départ --- ou par retour pur et simple vers l'a priori
+($\sigma_q/\sigma_p = 0{,}918$) selon les graines. Cet échec
+est \emph{invisible} à l'exactitude, au F1, à l'ECE et à l'AUROC hors distribution :
+ce sont les métriques usuelles elles-mêmes qui ne le détectent pas, ce qui justifie
+un diagnostic dédié.
+
+Le même aveuglement se retrouve un cran plus loin, sur la garantie. Le
+chapitre~\ref{chap:garanties} rapporte une couverture conforme marginale de
+$0{,}985$ --- conforme à la cible --- qui masque une couverture de $0{,}266$ sur la
+classe supraventriculaire. La métrique agrégée n'est pas fausse : elle mesure
+exactement ce qu'elle annonce, et ce qu'elle annonce ne protège pas le sous-groupe.
+C'est la leçon de la section, transposée de l'incertitude à la couverture, et c'est
+ce qui impose de raisonner par groupe plutôt qu'en moyenne.
+
+\section{Verrous ouverts identifiés}
+\label{sec:verrous}
+
+Les sections précédentes permettent d'énoncer les verrous en les distinguant selon
+leur nature. Les trois premiers sont ceux que la revue de
+littérature~\cite{sy2026survey} identifiait déjà, et ils sont d'ordre pratique ; les
+trois suivants sont d'ordre conceptuel et définissent les questions de recherche du
+manuscrit.
+
+\paragraph{V1 --- Coût de calcul et passage à l'échelle.}
+Les approximations bayésiennes fiables restent coûteuses : $T$ passes avant pour le
+MC-dropout et l'inférence variationnelle, $M$ entraînements complets pour les
+ensembles. Or une part importante des usages visés en cardiologie — télésurveillance,
+dispositifs portables, dépistage de masse — impose une inférence embarquée et
+temps réel. Les approches évidentielles répondent à cette contrainte au prix d'une
+robustesse moindre, ce qui rend l'arbitrage non trivial. Ce verrou n'est pas
+seulement pratique : tant que le coût n'est pas mesuré dans la même table que la
+fiabilité, l'arbitrage reste une opinion. Le chapitre~\ref{chap:benchmark} le chiffre
+--- latence d'inférence, mémoire et nombre de paramètres par tête, mis en regard du
+gain de fiabilité.
+
+\paragraph{V2 --- Absence de protocole de calibration standardisé.}
+Les protocoles d'évaluation publiés diffèrent par le découpage des données, le
+nombre de graines, le budget de calcul et le choix du jeu hors distribution, au
+point que les comparaisons inter-études ne sont pas interprétables. Le manuscrit y
+répond en partie au chapitre~\ref{chap:benchmark} par un croisement dorsale
+$\times$ tête d'incertitude évalué sous protocole unique et graines partagées.
+
+\paragraph{V3 --- Absence de vérité terrain pour l'incertitude.}
+Aucune base ECG publique ne fournit d'annotation de confiance d'expert ni de mesure
+de désaccord inter-annotateurs. On ne peut donc pas évaluer une estimation
+d'incertitude par comparaison directe, seulement par des critères indirects — ceux
+de la section~\ref{sec:metriques}, dont la section~\ref{sec:angle-mort} vient de
+montrer la portée limitée. Ce verrou est le plus structurant : il ne se lève pas par
+un meilleur modèle, mais par un changement de stratégie d'évaluation, soit vers des
+incertitudes contrôlées par construction, soit vers des garanties qui se passent de
+vérité terrain.
+
+\paragraph{V4 --- La validité de la décomposition n'est pas testée.}
+C'est le verrou dégagé en~\ref{sec:presuppose} et~\ref{sec:angle-mort}. La
+séparation entre $\Uep$ et $\Ual$ est postulée par construction plutôt
+qu'établie, la littérature théorique en a montré la fragilité pour les apprenants de
+second ordre~\cite{bengs2022pitfalls,bengs2023second}, et le cas \emph{hybride} —
+où deux sources de stochasticité se superposent, cf.~\eqref{eq:hybride} — n'est
+couvert par aucun de ces résultats. Il manque en outre, dans tous les cas, un
+diagnostic exécutable sur un modèle déjà entraîné.
+
+\begin{quote}
+\textbf{Q1 (identifiabilité).} Sous quelles conditions la décomposition d'un modèle
+hybride bayésien--évidentiel est-elle identifiable, et comment tester empiriquement
+qu'un modèle entraîné les satisfait ? \hfill($\rightarrow$ chapitre~\ref{chap:identifiabilite})
+\end{quote}
+
+\paragraph{V5 --- Aucune garantie de fiabilité.}
+Les métriques de la section~\ref{sec:metriques} sont des mesures empiriques sur un
+jeu de test : elles ne fournissent aucune garantie sur un patient nouveau. Cette
+absence devient critique dès lors que V4 est avéré, puisqu'il faut alors une
+fiabilité qui ne repose pas sur l'interprétabilité de la décomposition. Elle est
+plus critique encore sur les sous-populations comorbides, où la performance agrégée
+masque la dégradation locale --- on a vu en~\ref{sec:angle-mort} l'écart entre une
+couverture marginale de $0{,}985$ et une couverture de $0{,}266$ sur une classe.
+
+Ce verrou en appelle immédiatement un second, symétrique. Rétablir la couverture
+sur un sous-groupe se paie en abstentions : au chapitre~\ref{chap:garanties}, le
+taux de report passe de $0{,}111$ à $0{,}896$ lorsque la garantie est réparée sur la
+classe supraventriculaire. Une garantie obtenue en s'abstenant sur la quasi-totalité
+des patients d'un groupe est vide sur le plan clinique. Il faut donc un
+\emph{plancher d'utilité} déclaré à l'avance, contre lequel le taux de report est
+confronté par sous-groupe --- faute de quoi la garantie se satisfait d'elle-même.
+
+\begin{quote}
+\textbf{Q2 (garanties).} Quelle fiabilité subsiste quand l'identifiabilité échoue ?
+Une couverture conforme conditionnelle au groupe peut-elle prendre le relais, y
+compris sur signaux hors distribution ?\\[2pt]
+\textbf{Q3 (comorbidités MCV--MNT).} Les sous-populations porteuses de comorbidités
+--- diabète, hypertension, obésité --- sont-elles précisément celles où la
+décomposition échoue, et la couverture par groupe y rétablit-elle la fiabilité sans
+rendre le modèle si prudent qu'il en perde son utilité clinique ?
+\hfill($\rightarrow$ chapitre~\ref{chap:garanties})
+\end{quote}
+
+\paragraph{V6 --- L'exhaustivité de la dichotomie n'est pas établie.}
+La typologie à deux termes est presque toujours présentée comme une partition. Or
+la relation~\eqref{eq:subjective} ne fait apparaître ni ne permet d'exprimer le
+conflit, qui ne se définit qu'à la fusion de sources distinctes. Une configuration
+où le tracé oriente vers une classe et le contexte clinique vers une autre ne relève
+alors ni de l'ignorance — les données ne manquent pas — ni du bruit — le signal est
+propre. La dichotomie n'y a plus de contenu. Ce cas n'est pas un artifice : le
+contexte clinique d'un patient comorbide est précisément ce que porte le compte
+rendu, de sorte que la configuration multimodale est celle où l'objectif déclaré de
+la thèse et son cas limite se rejoignent.
+
+\begin{quote}
+\textbf{Q4 (conflit multimodal).} Lorsque deux modalités se contredisent,
+l'incertitude produite relève-t-elle encore de la dichotomie épistémique/aléatoire,
+ou faut-il un troisième terme ? \hfill($\rightarrow$ chapitre~\ref{chap:conflit})
+\end{quote}
+
+\paragraph{Question directrice.}
+Ces trois questions instruisent une même interrogation, qui est celle de la thèse :
+
+\begin{quote}
+\textbf{Q0 --- À quelles conditions la décomposition épistémique/aléatoire d'un
+modèle ECG est-elle digne de confiance, que peut-on garantir en son absence, et
+cette garantie tient-elle sur les patients porteurs de comorbidités MCV--MNT ?}
+\end{quote}
+
+\medskip
+La suite du manuscrit y répond en trois temps. Les
+chapitres~\ref{chap:hybride} et~\ref{chap:benchmark} construisent l'objet
+d'étude --- un modèle hybride, puis son extension systématique à huit dorsales
+croisées avec cinq têtes d'incertitude --- et lèvent V2 par un protocole unifié,
+puis V1 par un chiffrage du coût d'inférence. Le
+chapitre~\ref{chap:identifiabilite} traite V4 en établissant un critère
+d'identifiabilité pour le cas hybride et un diagnostic exécutable, et contourne V3
+par le recours à des incertitudes contrôlées par construction. Le
+chapitre~\ref{chap:garanties} traite V5 en substituant à l'interprétation de la
+décomposition une garantie de couverture conditionnelle au groupe, bornée par un
+plancher d'utilité clinique, et l'éprouve sur les sous-populations comorbides ;
+c'est là également que sont injectées les erreurs de mesure de
+la section~\ref{sec:chaine}. Le chapitre~\ref{chap:conflit} traite V6 en soumettant
+le critère du chapitre~\ref{chap:identifiabilite} à une configuration multimodale
+qui, si la dichotomie est incomplète, doit le mettre en défaut de façon prévisible.
+Le chapitre~\ref{chap:synthese} en dresse le bilan, y compris celui des limites que
+ce parcours laisse ouvertes.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Verrous, questions et chapitres. La dernière colonne renvoie aux
+observations (O) et recommandations (R) du rapport du comité de suivi de thèse du
+11~février 2026, dont le présent manuscrit suit la numérotation.}
+\label{tab:feuille-route}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}cc>{\raggedright\arraybackslash}p{3.9cm}@{}}
+\toprule
+\textbf{Verrou} & \textbf{Question} & \textbf{Chapitre} & \textbf{Suivi comité} \\
+\midrule
+V1 Coût et passage à l'échelle & --- & \ref{chap:benchmark} & O4 \\
+V2 Protocole de calibration & --- & \ref{chap:benchmark} & --- \\
+V3 Pas de vérité terrain d'incertitude & --- & \ref{chap:identifiabilite} & --- \\
+V4 Validité de la décomposition & Q1 & \ref{chap:identifiabilite} & O1 \\
+V5 Absence de garantie & Q2, Q3 & \ref{chap:garanties} & O2, O3, R2, R3 \\
+V6 Exhaustivité de la dichotomie & Q4 & \ref{chap:conflit} & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+Le présent chapitre répond pour sa part à la recommandation~R1 du comité --- état de
+l'art des méthodes de prédiction et des erreurs possibles sur la valeur prédite ---
+dont la section~\ref{sec:chaine} couvre le second volet.

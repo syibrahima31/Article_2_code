@@ -1,0 +1,572 @@
+\chapter{Espérance, variance et moments}
+\label{chap:esperance_variance}
+\index{espérance}\index{variance}\index{covariance}\index{loi des grands nombres}
+\index{inégalité de Markov}\index{inégalité de Tchebychev}\index{inégalité de Jensen}
+
+\intuition{Si la \emph{loi} d'une variable aléatoire en contient toute
+l'information, l'\emph{espérance} en est le premier résumé : son centre de
+gravité, la valeur autour de laquelle elle fluctue. La \emph{variance} mesure
+l'ampleur de ces fluctuations. Ces deux nombres, et les inégalités qui les
+relient (Markov, Tchebychev, Jensen), sont les outils qui transforment une
+intuition (« la moyenne empirique converge vers la vraie moyenne ») en
+théorème (la loi des grands nombres), justifiant à la fois l'estimation
+Monte Carlo et l'interprétation fréquentiste de l'incertitude.}
+
+\section{Intuition et motivation}
+\label{sec:esperance_variance:intuition}
+
+Au \autoref{chap:probabilites}, l'\autoref{algo:probabilites:mc} estimait une
+probabilité par une fréquence empirique, en affirmant qu'elle « converge » vers
+la vraie valeur. Pourquoi ? Parce qu'une fréquence est une moyenne
+d'indicatrices, et qu'une moyenne empirique converge vers une espérance. Tout le
+chapitre vise à fonder rigoureusement cette affirmation. Au passage, nous
+unifions le calcul des espérances discrètes (sommes) et continues (intégrales)
+par un seul objet : l'\emph{intégrale de Lebesgue}.
+
+\idee{L'espérance est un \emph{opérateur linéaire} sur les variables aléatoires.
+La quasi-totalité des calculs d'UQ \textemdash{} risque, biais, variance d'un
+ensemble, décomposition biais--variance \textemdash{} se ramène à manipuler la
+linéarité de $\E$ et la bilinéarité de la covariance.}
+
+\section{Un exemple concret}
+\label{sec:esperance_variance:exemple}
+
+Un classifieur produit, pour une entrée donnée, une probabilité $\hat p$ d'être
+de classe « malade ». Répété sur de nombreux patients, $\hat p$ devient une
+variable aléatoire. Son espérance dit « en moyenne, quelle confiance le modèle
+accorde-t-il ? » ; sa variance dit « cette confiance est-elle stable ou
+erratique ? ». Un modèle bien calibré (\autoref{part:calibration}) doit, parmi
+les patients où $\hat p\approx0{,}8$, en avoir effectivement $80\,\%$ de
+malades : c'est une égalité \emph{en espérance conditionnelle}, notion
+introduite ici.
+
+\section{L'intégrale de Lebesgue et l'espérance}
+\label{sec:esperance_variance:lebesgue}
+
+On construit l'espérance $\E[X]=\int_\Omega X\,\mathrm{d}\prob$ en trois étapes,
+qui définissent en réalité l'intégrale de Lebesgue de toute fonction mesurable.
+
+\paragraph{Étape 1 : fonctions étagées.}
+Une fonction est \emph{étagée} si elle s'écrit
+$X=\sum_{i=1}^n a_i\,\one_{A_i}$ avec $a_i\ge0$ et $A_i\in\mathcal{F}$. On pose
+naturellement
+\begin{equation}
+  \E[X] := \sum_{i=1}^n a_i\,\prob(A_i).
+  \label{eq:esperance_variance:etagee}
+\end{equation}
+On vérifie que cette définition ne dépend pas de la représentation choisie.
+
+\paragraph{Étape 2 : fonctions positives.}
+Pour $X\ge0$ mesurable, on pose
+\begin{equation}
+  \E[X] := \sup\Bigl\{\E[Y] : Y \text{ étagée},\ 0\le Y\le X\Bigr\}\ \in[0,+\infty].
+  \label{eq:esperance_variance:positive}
+\end{equation}
+Toute fonction positive est limite croissante de fonctions étagées, et le
+\emph{théorème de convergence monotone} (Beppo Levi) garantit que l'espérance
+passe à la limite : si $0\le X_n\uparrow X$, alors $\E[X_n]\uparrow\E[X]$.
+
+\paragraph{Étape 3 : cas général.}
+On décompose $X=X^{+}-X^{-}$ avec $X^{+}=\max(X,0)$ et $X^{-}=\max(-X,0)$. Si
+$\E[X^{+}]<\infty$ et $\E[X^{-}]<\infty$ (on dit $X$ \emph{intégrable},
+$X\in L^1$), on pose
+\begin{equation}
+  \E[X] := \E[X^{+}]-\E[X^{-}].
+  \label{eq:esperance_variance:generale}
+\end{equation}
+
+\begin{definition}[Espérance]
+\label{def:esperance_variance:esperance}
+Pour $X\in L^1(\Omega,\mathcal{F},\prob)$, l'\emph{espérance} de $X$ est
+$\E[X]=\int_\Omega X\,\mathrm{d}\prob$, construite par
+\eqref{eq:esperance_variance:etagee}--\eqref{eq:esperance_variance:generale}.
+\end{definition}
+
+\begin{theoreme}[Théorème de transfert / LOTUS]
+\label{thm:esperance_variance:transfert}
+Soit $X$ une variable aléatoire de loi $\prob_X$ et $g:\R\to\R$ mesurable telle
+que $g(X)\in L^1$. Alors
+\begin{equation}
+  \E[g(X)] = \int_\R g(x)\,\mathrm{d}\prob_X(x)
+  = \begin{cases}
+      \displaystyle\sum_i g(x_i)\,p_X(x_i) & (X \text{ discrète}),\\[2ex]
+      \displaystyle\int_\R g(x)\,f_X(x)\,\mathrm{d}x & (X \text{ à densité}).
+    \end{cases}
+  \label{eq:esperance_variance:transfert}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}[Esquisse]
+La formule \eqref{eq:esperance_variance:transfert} est vraie pour $g$ étagée par
+définition de la mesure image $\prob_X$
+(\autoref{def:variables_aleatoires:loi}) ; elle s'étend aux $g\ge0$ par
+convergence monotone, puis aux $g$ intégrables par différence
+$g=g^{+}-g^{-}$. Les deux écritures explicites correspondent au choix de la
+mesure de référence (comptage ou Lebesgue).
+\end{proof}
+
+\attention{Le théorème de transfert est ce qui permet de \emph{ne jamais
+revenir à $\Omega$} : on calcule toujours $\E[g(X)]$ directement sur $\R$ avec
+la pmf ou la densité. C'est une commodité si centrale qu'on l'oublie ; mais
+c'est lui qui justifie toutes les formules d'espérance « avec une intégrale ».}
+
+\section{Propriétés fondamentales de l'espérance}
+\label{sec:esperance_variance:proprietes}
+
+\begin{proposition}[Linéarité et monotonie]
+\label{prop:esperance_variance:linearite}
+Pour $X,Y\in L^1$ et $a,b\in\R$ :
+\begin{enumerate}[label=(\alph*),leftmargin=2em]
+  \item $\E[aX+bY]=a\,\E[X]+b\,\E[Y]$ (linéarité) ;
+  \item si $X\le Y$ presque sûrement, alors $\E[X]\le\E[Y]$ (monotonie) ;
+  \item $\bigl|\E[X]\bigr|\le\E[|X|]$ (inégalité triangulaire intégrale).
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(a) Vraie pour les fonctions étagées par
+\eqref{eq:esperance_variance:etagee} et la $\sigma$-additivité, puis étendue
+par convergence monotone aux positives et par différence aux intégrables.
+(b) $Y-X\ge0$ donne $\E[Y-X]\ge0$, et la linéarité conclut. (c) découle de
+$-|X|\le X\le|X|$ et de (b).
+\end{proof}
+
+\idee{La linéarité \emph{ne suppose pas l'indépendance} : $\E[X+Y]=\E[X]+\E[Y]$
+toujours. C'est faux pour le produit : $\E[XY]=\E[X]\E[Y]$ requiert
+l'indépendance (ou au moins la non-corrélation).}
+
+\section{Variance, covariance et corrélation}
+\label{sec:esperance_variance:variance}
+
+\begin{definition}[Variance, écart-type]
+\label{def:esperance_variance:variance}
+Pour $X\in L^2$ (c'est-à-dire $\E[X^2]<\infty$), la \emph{variance} est
+\begin{equation}
+  \Var(X) := \E\bigl[(X-\E[X])^2\bigr]\ \ge 0,
+  \label{eq:esperance_variance:variance}
+\end{equation}
+et l'\emph{écart-type} est $\sigma_X=\sqrt{\Var(X)}$.
+\end{definition}
+
+\begin{proposition}[Formule de Koenig--Huygens et effet d'une transformation affine]
+\label{prop:esperance_variance:koenig}
+$\Var(X)=\E[X^2]-\E[X]^2$ et $\Var(aX+b)=a^2\,\Var(X)$.
+\end{proposition}
+
+\begin{proof}
+En développant le carré et par linéarité,
+$\E[(X-\E X)^2]=\E[X^2]-2\E[X]\E[X]+\E[X]^2=\E[X^2]-\E[X]^2$. Pour la seconde,
+$aX+b-\E[aX+b]=a(X-\E X)$, dont le carré est $a^2(X-\E X)^2$ ; on prend
+l'espérance. Le décalage $b$ disparaît : la variance est invariante par
+translation.
+\end{proof}
+
+\begin{definition}[Covariance, corrélation]
+\label{def:esperance_variance:covariance}
+Pour $X,Y\in L^2$,
+$\Cov(X,Y)=\E[(X-\E X)(Y-\E Y)]=\E[XY]-\E[X]\E[Y]$, et le \emph{coefficient de
+corrélation} est $\rho(X,Y)=\Cov(X,Y)/(\sigma_X\sigma_Y)$.
+\end{definition}
+
+\begin{proposition}[Bilinéarité et variance d'une somme]
+\label{prop:esperance_variance:bilineaire}
+La covariance est bilinéaire et symétrique, $\Cov(X,X)=\Var(X)$, et
+\begin{equation}
+  \Var\Bigl(\sum_{i=1}^n X_i\Bigr)
+  = \sum_{i=1}^n \Var(X_i) + 2\sum_{i<j}\Cov(X_i,X_j).
+  \label{eq:esperance_variance:varsomme}
+\end{equation}
+En particulier, si les $X_i$ sont deux à deux non corrélés,
+$\Var(\sum_i X_i)=\sum_i\Var(X_i)$.
+\end{proposition}
+
+\begin{proof}
+La bilinéarité résulte de la linéarité de $\E$. Pour
+\eqref{eq:esperance_variance:varsomme}, on développe
+$\Cov(\sum_i X_i,\sum_j X_j)=\sum_{i,j}\Cov(X_i,X_j)$ et l'on sépare les termes
+diagonaux ($i=j$, qui donnent les variances) des termes croisés, symétriques.
+\end{proof}
+
+\begin{corollaire}[Cauchy--Schwarz et bornes de la corrélation]
+\label{cor:esperance_variance:cauchy}
+$|\Cov(X,Y)|\le\sigma_X\,\sigma_Y$, donc $\rho(X,Y)\in[-1,1]$, avec égalité ssi
+$X$ et $Y$ sont affinement liés p.s.
+\end{corollaire}
+
+\begin{proof}
+Pour tout $t\in\R$, $\Var(X-tY)=\Var(X)-2t\Cov(X,Y)+t^2\Var(Y)\ge0$. Ce trinôme
+en $t$ est positif, donc son discriminant est négatif :
+$4\Cov(X,Y)^2-4\Var(X)\Var(Y)\le0$, soit $|\Cov(X,Y)|\le\sigma_X\sigma_Y$.
+L'égalité correspond à un discriminant nul, c'est-à-dire à l'existence d'un $t$
+annulant $\Var(X-tY)$, donc $X-tY$ constante p.s.
+\end{proof}
+
+\attention{Non corrélation $\neq$ indépendance. $\Cov(X,Y)=0$ ne mesure qu'une
+absence de dépendance \emph{linéaire}. Exemple : $X\sim\Normal(0,1)$ et
+$Y=X^2$ vérifient $\Cov(X,Y)=\E[X^3]-\E[X]\E[X^2]=0$, alors que $Y$ est une
+fonction déterministe de $X$. L'indépendance entraîne la non-corrélation, jamais
+l'inverse.}
+
+\section{Inégalités fondamentales}
+\label{sec:esperance_variance:inegalites}
+
+Les trois inégalités suivantes sont les chevilles ouvrières de toute
+l'analyse probabiliste : elles bornent des probabilités par des espérances.
+
+\begin{theoreme}[Inégalité de Markov]
+\label{thm:esperance_variance:markov}
+Soit $X\ge0$ et $a>0$. Alors
+\begin{equation}
+  \prob(X\ge a)\ \le\ \frac{\E[X]}{a}.
+  \label{eq:esperance_variance:markov}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+On part de l'inégalité ponctuelle $a\,\one\{X\ge a\}\le X$ (vraie car si
+$X\ge a$ le membre de gauche vaut $a\le X$, sinon il vaut $0\le X$). En prenant
+l'espérance et par monotonie (\autoref{prop:esperance_variance:linearite}),
+$a\,\prob(X\ge a)=\E[a\,\one\{X\ge a\}]\le\E[X]$, d'où le résultat.
+\end{proof}
+
+\begin{theoreme}[Inégalité de Bienaymé--Tchebychev]
+\label{thm:esperance_variance:tchebychev}
+Soit $X\in L^2$ d'espérance $\mu$ et de variance $\sigma^2$. Pour tout $k>0$,
+\begin{equation}
+  \prob\bigl(|X-\mu|\ge k\bigr)\ \le\ \frac{\sigma^2}{k^2}.
+  \label{eq:esperance_variance:tchebychev}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+On applique Markov à la variable positive $(X-\mu)^2$ avec le seuil $k^2$ :
+$\prob(|X-\mu|\ge k)=\prob((X-\mu)^2\ge k^2)\le\E[(X-\mu)^2]/k^2=\sigma^2/k^2$.
+\end{proof}
+
+\begin{theoreme}[Inégalité de Jensen]
+\label{thm:esperance_variance:jensen}
+Soit $\varphi:\R\to\R$ \emph{convexe} et $X\in L^1$ avec $\varphi(X)\in L^1$.
+Alors
+\begin{equation}
+  \varphi\bigl(\E[X]\bigr)\ \le\ \E\bigl[\varphi(X)\bigr].
+  \label{eq:esperance_variance:jensen}
+\end{equation}
+Si $\varphi$ est concave, l'inégalité est renversée.
+\end{theoreme}
+
+\begin{proof}
+La convexité assure l'existence, au point $\mu=\E[X]$, d'une \emph{droite
+d'appui} : il existe $c\in\R$ tel que $\varphi(x)\ge\varphi(\mu)+c\,(x-\mu)$ pour
+tout $x$ (sous-différentielle). En remplaçant $x$ par $X$ et en prenant
+l'espérance,
+$\E[\varphi(X)]\ge\varphi(\mu)+c\,\E[X-\mu]=\varphi(\mu)+c\cdot0=\varphi(\E[X])$.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \draw[->] (-0.3,0)--(5.2,0) node[right]{$x$};
+  \draw[->] (0,-0.3)--(0,3.4) node[above]{$\varphi(x)$};
+  \draw[thick,blue!60!black,domain=0.3:4.7,samples=60]
+    plot (\x,{0.28*(\x-2.5)*(\x-2.5)+0.4});
+  % corde entre deux points
+  \draw[red!60!black,thick] (1,{0.28*2.25+0.4}) -- (4,{0.28*2.25+0.4});
+  \fill (1,{0.28*2.25+0.4}) circle (1.3pt);
+  \fill (4,{0.28*2.25+0.4}) circle (1.3pt);
+  % E[X] sur l'axe et images
+  \draw[dashed] (2.5,0) node[below]{$\E[X]$} -- (2.5,{0.28*0+0.4});
+  \draw[dashed] (2.5,{0.28*0+0.4}) -- (0,{0.28*0+0.4}) node[left]{\small $\varphi(\E X)$};
+  \draw[dashed] (2.5,{0.28*2.25+0.4}) -- (0,{0.28*2.25+0.4}) node[left]{\small $\E[\varphi(X)]$};
+  \fill[blue!60!black] (2.5,{0.28*0+0.4}) circle (1.3pt);
+  \node[align=center,font=\footnotesize] at (3.5,2.7) {fonction\\ convexe $\varphi$};
+\end{tikzpicture}
+\caption{Inégalité de Jensen : pour $\varphi$ convexe, l'image de la moyenne
+$\varphi(\E X)$ est sous la moyenne des images $\E[\varphi(X)]$ (la corde est
+au-dessus de la courbe).}
+\label{fig:esperance_variance:jensen}
+\end{figure}
+
+\idee{Jensen est partout en UQ : il prouve que l'entropie croisée majore la
+log-vraisemblance, que la divergence KL est positive
+(\autoref{chap:divergences}), et que moyenner des probabilités (ensembles
+profonds) ne peut qu'améliorer la log-vraisemblance par concavité du logarithme.}
+
+\section{Loi des grands nombres}
+\label{sec:esperance_variance:lgn}
+
+\begin{theoreme}[Loi faible des grands nombres]
+\label{thm:esperance_variance:lgn}
+Soit $(X_n)_{n\ge1}$ des variables \iid{} de moyenne $\mu$ et de variance
+$\sigma^2<\infty$. Notons $\bar X_n=\frac1n\sum_{i=1}^n X_i$ la moyenne
+empirique. Alors, pour tout $\varepsilon>0$,
+\begin{equation}
+  \prob\bigl(|\bar X_n-\mu|\ge\varepsilon\bigr)\ \le\
+  \frac{\sigma^2}{n\varepsilon^2}\ \xrightarrow[n\to\infty]{}\ 0.
+  \label{eq:esperance_variance:lgn}
+\end{equation}
+On dit que $\bar X_n$ converge \emph{en probabilité} vers $\mu$.
+\end{theoreme}
+
+\begin{proof}
+Par linéarité, $\E[\bar X_n]=\mu$. Par
+\eqref{eq:esperance_variance:varsomme} et l'indépendance (donc la non
+-corrélation), $\Var(\bar X_n)=\frac1{n^2}\sum_{i=1}^n\Var(X_i)=\sigma^2/n$.
+L'inégalité de Tchebychev (\autoref{thm:esperance_variance:tchebychev})
+appliquée à $\bar X_n$ donne directement
+\eqref{eq:esperance_variance:lgn}.
+\end{proof}
+
+\begin{remarque}[Loi forte]
+La \emph{loi forte} des grands nombres affirme davantage : $\bar X_n\to\mu$
+\emph{presque sûrement} (et non seulement en probabilité), sous la seule
+hypothèse $\E[|X_1|]<\infty$. Sa démonstration (Kolmogorov) dépasse l'outillage
+de ce chapitre et figure en \autoref{app:proofs} ; nous n'en avons pas besoin
+pour justifier Monte Carlo, que la loi faible suffit à fonder.
+\end{remarque}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\linewidth,height=4.6cm,axis lines=left,
+  xlabel={$n$ (taille d'échantillon)},ylabel={$\bar X_n$},
+  ymin=-0.1,ymax=1.1,ticklabel style={font=\scriptsize}]
+\addplot[blue!55!black,thick] coordinates {
+ (1,0.0)(2,0.5)(3,0.33)(5,0.6)(10,0.4)(20,0.55)(40,0.475)
+ (80,0.51)(160,0.494)(320,0.503)(640,0.499)(1000,0.5)};
+\addplot[red!60!black,dashed,thick] coordinates {(1,0.5)(1000,0.5)};
+\node[red!60!black,font=\scriptsize] at (axis cs:820,0.58) {$\mu=0{,}5$};
+\end{axis}
+\end{tikzpicture}
+\caption{Loi des grands nombres : la moyenne empirique $\bar X_n$ d'un tirage de
+Bernoulli$(0{,}5)$ se stabilise autour de $\mu=0{,}5$ ; les fluctuations
+décroissent comme $1/\sqrt n$.}
+\label{fig:esperance_variance:lgn}
+\end{figure}
+
+\idee{La borne $\Var(\bar X_n)=\sigma^2/n$ est la \emph{loi en $1/\sqrt n$} de
+Monte Carlo : l'erreur type d'une estimation par moyenne décroît comme
+$\sigma/\sqrt n$. Pour diviser l'erreur par dix, il faut cent fois plus
+d'échantillons \textemdash{} d'où l'intérêt des techniques de réduction de
+variance.}
+
+\section{Espérance conditionnelle (aperçu)}
+\label{sec:esperance_variance:conditionnelle}
+
+\begin{definition}[Espérance conditionnelle, cas discret]
+\label{def:esperance_variance:conditionnelle}
+Si $\prob(B)>0$, $\E[X\given B]=\sum_i x_i\,\prob(X=x_i\given B)$ dans le cas
+discret, et plus généralement $\E[X\given B]=\frac{1}{\prob(B)}\int_B
+X\,\mathrm{d}\prob$. La variable $\E[X\given Y]$, fonction de $Y$, vérifie la
+\emph{propriété de la tour} : $\E[\E[X\given Y]]=\E[X]$.
+\end{definition}
+
+\begin{proposition}[Décomposition de la variance]
+\label{prop:esperance_variance:eve}
+$\Var(X)=\E[\Var(X\given Y)]+\Var(\E[X\given Y])$.
+\end{proposition}
+
+\begin{remarque}
+Cette décomposition est la forme probabiliste de la distinction
+\emph{aléatorique}/\emph{épistémique} : le premier terme est l'incertitude
+résiduelle « en moyenne » (aléatorique), le second l'incertitude due à la
+variabilité de la moyenne conditionnelle (épistémique). Nous y reviendrons en
+détail au \autoref{chap:aleatoric_epistemic}.
+\end{remarque}
+
+\section{Algorithme : moyenne et variance en ligne (Welford)}
+\label{sec:esperance_variance:algo}
+
+Calculer une variance en deux passes ($\E[X^2]-\E[X]^2$) est numériquement
+instable (soustraction de grands nombres proches). L'algorithme de Welford la
+calcule en une passe, de façon stable, en mettant à jour la moyenne et la somme
+des carrés des écarts.
+
+\begin{algorithm}[H]
+\caption{Moyenne et variance en ligne (Welford)}
+\label{algo:esperance_variance:welford}
+\KwIn{flux de valeurs $x_1,x_2,\dots,x_N$}
+\KwOut{moyenne $\bar x$ et variance empirique $s^2$}
+$\bar x\leftarrow 0$\;\quad $M\leftarrow 0$\;\quad $n\leftarrow 0$\;
+\For{chaque $x$ du flux}{
+  $n\leftarrow n+1$\;
+  $\delta\leftarrow x-\bar x$\;
+  $\bar x\leftarrow \bar x + \delta/n$ \tcp*{mise à jour de la moyenne}
+  $M\leftarrow M + \delta\,(x-\bar x)$ \tcp*{somme des carrés des écarts}
+}
+$s^2\leftarrow M/(n-1)$ \tcp*{variance empirique non biaisée}
+\Return $(\bar x,\ s^2)$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} À chaque nouvelle valeur, $\delta$ est l'écart à
+la moyenne \emph{courante} (ligne~5). La moyenne est corrigée d'un pas $\delta/n$
+(ligne~6), exactement la mise à jour récursive
+$\bar x_n=\bar x_{n-1}+(x_n-\bar x_{n-1})/n$. La ligne~7 accumule $M_n=\sum_{i\le
+n}(x_i-\bar x_n)^2$ grâce à l'identité $\delta\cdot(x-\bar x_{\text{nouvelle}})$,
+qui évite tout carré de grand nombre. La division par $n-1$ (correction de
+Bessel) rend l'estimateur sans biais, comme on le prouve à l'exercice~3.
+
+\section{Implémentation en Python}
+\label{sec:esperance_variance:code}
+
+On illustre la loi des grands nombres et la stabilité de Welford.
+
+\begin{lstlisting}[caption={Loi des grands nombres et variance en ligne de
+Welford.},label={lst:esperance_variance:welford}]
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+# 1) Loi des grands nombres : moyenne empirique d'une Bernoulli(0.5)
+x = (rng.random(10_000) < 0.5).astype(float)
+running_mean = np.cumsum(x) / np.arange(1, x.size + 1)
+print("moyenne apres 100, 1000, 10000 tirages :",
+      [round(running_mean[k-1], 4) for k in (100, 1000, 10000)])
+
+# 2) Variance en ligne (Welford) vs numpy
+def welford(stream):
+    mean, M, n = 0.0, 0.0, 0
+    for v in stream:
+        n += 1
+        delta = v - mean
+        mean += delta / n
+        M += delta * (v - mean)
+    return mean, M / (n - 1)
+
+data = rng.normal(1e6, 2.0, size=100_000)   # grande moyenne -> instabilite
+m_w, var_w = welford(data)
+print(f"Welford : moyenne={m_w:.3f}  variance={var_w:.4f}")
+print(f"numpy   : variance={data.var(ddof=1):.4f}")
+# Sortie typique :
+# moyenne apres 100, 1000, 10000 tirages : [0.54, 0.508, 0.4977]
+# Welford : moyenne=1000000.001  variance=3.9930
+# numpy   : variance=3.9930
+\end{lstlisting}
+
+\noindent
+La moyenne empirique se rapproche de $0{,}5$ (loi des grands nombres), et
+Welford retrouve la variance $\sigma^2=4$ malgré une moyenne de l'ordre de
+$10^6$, là où la formule naïve $\E[X^2]-\E[X]^2$ perdrait toute précision.
+
+\section{Analyse, limites et variantes}
+\label{sec:esperance_variance:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Existence.} L'espérance peut ne pas exister (loi de Cauchy :
+  $\E[|X|]=\infty$). Les inégalités et la LGN supposent l'intégrabilité, voire
+  $L^2$ ; les ignorer mène à des conclusions fausses.
+  \item \textbf{Concentration fine.} Tchebychev est universelle mais lâche.
+  Sous des hypothèses plus fortes (variables bornées, sous-gaussiennes), les
+  inégalités de Hoeffding et de Bernstein donnent des bornes exponentielles,
+  bien plus serrées, utilisées en théorie de l'apprentissage et pour calibrer
+  les garanties (\autoref{app:maths}).
+  \item \textbf{Réduction de variance.} La loi en $1/\sqrt n$ motive
+  l'échantillonnage stratifié, les variables de contrôle et le
+  quasi-Monte-Carlo, qui réduisent $\sigma^2$ sans biaiser $\E$.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:esperance_variance:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Pourquoi diviser par $n-1$ et non $n$ ? »] Pour rendre l'estimateur de
+  variance \emph{sans biais} : diviser par $n$ sous-estime $\sigma^2$ car la
+  moyenne empirique « consomme » un degré de liberté (exercice~3).
+  \item[{« $\E[XY]=\E[X]\E[Y]$ est-il toujours vrai ? »}] Non, seulement sous
+  indépendance ou non-corrélation. La linéarité de la \emph{somme}, elle, est
+  toujours vraie.
+  \item[« Jensen, dans quel sens ? »] Pour $\varphi$ \emph{convexe},
+  $\varphi(\E X)\le\E[\varphi(X)]$. Le logarithme étant \emph{concave}, le sens
+  est inversé : $\log\E[X]\ge\E[\log X]$.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+L'espérance est l'intégrale de Lebesgue $\E[X]=\int X\,\mathrm{d}\prob$,
+unifiant sommes et intégrales ; le théorème de transfert la calcule directement
+à partir de la loi. Elle est linéaire et monotone. La variance mesure la
+dispersion, la covariance la dépendance linéaire, bornée par Cauchy--Schwarz.
+Les inégalités de Markov, Tchebychev et Jensen relient probabilités et
+espérances ; elles culminent dans la loi des grands nombres, qui fonde
+l'estimation Monte Carlo et l'interprétation fréquentiste. La décomposition de
+la variance préfigure la distinction aléatorique/épistémique.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item $\E$ est linéaire \emph{sans} hypothèse d'indépendance ; pas le produit.
+  \item $\Var(X)=\E[X^2]-\E[X]^2$ ; $\Var(aX+b)=a^2\Var(X)$.
+  \item Markov $\Rightarrow$ Tchebychev $\Rightarrow$ loi des grands nombres.
+  \item Erreur Monte Carlo $\sim\sigma/\sqrt n$.
+  \item Non-corrélation n'implique pas indépendance.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Écrire $\E[XY]=\E[X]\E[Y]$ sans indépendance.
+  \item Calculer une variance par $\E[X^2]-\E[X]^2$ en virgule flottante
+  (instable) au lieu de Welford.
+  \item Appliquer la LGN ou Tchebychev à une loi sans variance finie (Cauchy).
+  \item Se tromper de sens dans Jensen (convexe vs concave).
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:esperance_variance:1}
+Calculer $\E[X]$ et $\Var(X)$ pour $X\sim\mathrm{Bin}(n,\theta)$ en écrivant
+$X=\sum_{i=1}^n B_i$ avec $B_i\sim\Bern(\theta)$ indépendantes.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:esperance_variance:2}
+À l'aide de Tchebychev, déterminer le nombre $N$ de tirages garantissant
+$\prob(|\bar X_N-\mu|\ge0{,}01)\le0{,}05$ pour une variable bornée dans $[0,1]$
+(donc $\sigma^2\le1/4$).
+\end{exercice}
+
+\begin{exercice}
+\label{exo:esperance_variance:3}
+Montrer que $s^2=\frac1{n-1}\sum_i(X_i-\bar X_n)^2$ est un estimateur sans biais
+de $\sigma^2$, c'est-à-dire $\E[s^2]=\sigma^2$.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:esperance_variance:1}.}
+Par linéarité, $\E[X]=\sum_i\E[B_i]=n\theta$. Les $B_i$ étant indépendantes donc
+non corrélées, $\Var(X)=\sum_i\Var(B_i)$. Or
+$\Var(B_i)=\E[B_i^2]-\E[B_i]^2=\theta-\theta^2=\theta(1-\theta)$ (car
+$B_i^2=B_i$). D'où $\Var(X)=n\theta(1-\theta)$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:esperance_variance:2}.}
+Tchebychev : $\prob(|\bar X_N-\mu|\ge\varepsilon)\le\sigma^2/(N\varepsilon^2)\le
+1/(4N\varepsilon^2)$. On impose $1/(4N\varepsilon^2)\le0{,}05$ avec
+$\varepsilon=0{,}01$ : $N\ge1/(4\cdot0{,}05\cdot10^{-4})=50\,000$. (Les bornes
+de Hoeffding donneraient un $N$ bien plus petit ; Tchebychev est pessimiste.)
+\hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:esperance_variance:3}.}
+Écrivons $\sum_i(X_i-\bar X_n)^2=\sum_i(X_i-\mu)^2-n(\bar X_n-\mu)^2$ (identité
+obtenue en développant autour de $\mu$). En prenant l'espérance :
+$\E[\sum_i(X_i-\mu)^2]=n\sigma^2$ et $\E[(\bar X_n-\mu)^2]=\Var(\bar
+X_n)=\sigma^2/n$, d'où $\E[\sum_i(X_i-\bar X_n)^2]=n\sigma^2-n\cdot\sigma^2/n=
+(n-1)\sigma^2$. En divisant par $n-1$, $\E[s^2]=\sigma^2$ : la correction de
+Bessel élimine le biais. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Quelles inégalités de concentration (Hoeffding, Bernstein, McDiarmid)
+  fournissent les garanties les plus serrées pour borner le risque d'un modèle
+  d'UQ ? \emph{Voir} \autoref{app:maths}.
+  \item La décomposition $\Var=\E[\Var(\cdot\given Y)]+\Var(\E[\cdot\given Y])$
+  est-elle un estimateur fiable de la part aléatorique vs épistémique en
+  pratique ? \emph{Voir} \autoref{chap:aleatoric_epistemic}.
+  \item Comment réduire la variance des estimateurs d'incertitude (ensembles,
+  MC Dropout) à budget de calcul fixé ? \emph{Voir} \autoref{part:bayes}.
+\end{itemize}
+
+\section*{Références}
+Pour l'intégration et l'espérance, voir \citet{murphy2012machine} et
+\citet{bishop2006pattern} ; pour les inégalités de concentration et leur usage
+en apprentissage, voir \citet{cover2006elements} et les compléments de
+l'\autoref{app:maths}.

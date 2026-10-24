@@ -1,0 +1,416 @@
+% =====================================================================
+% CHAPITRE 3 — Architectures, benchmark et coût
+% État        : [EN COURS]
+% Rédaction   : v1 le 25/09/2026
+%               §3.4 (Article 3) = résultats RÉELS, article accepté CNRIA 2026
+%               §3.2, §3.3, §3.5 = protocole écrit, RÉSULTATS ABSENTS
+%               ⚠ AUCUN CHIFFRE INVENTÉ. Les cases vides sont dites vides.
+% Sources     : Article 3 — InceptionTime-EDL (accepté CNRIA 2026, round 2)
+%                 papers/03_cnria2026_inceptiontime_edl/revision2/
+%                 (RESULTS_PATIENT_SPLIT.md + article_r2.pdf)
+%               Article 4 — Benchmark unifié (rédigé, grille à lancer)
+%                 papers/05_benchmark_unified/
+% Code        : src/models/backbone_*.py, scripts/run_benchmark_grid.py
+% Config      : configs/mitdb_benchmark_unified.yaml
+% Rôle        : transversal — les conclusions dépendent-elles de l'architecture ?
+% Plan v6     : le coût d'inférence (O4) entre dans le titre. À instrumenter
+%               AVANT le lancement de la grille : les poids sont supprimés
+%               cellule par cellule.
+% =====================================================================
+\chapter{Architectures, benchmark et coût de la quantification d'incertitude}
+\chaptermark{Architectures, benchmark et coût}
+\label{chap:benchmark}
+
+Le chapitre précédent a comparé six mécanismes d'incertitude sur une dorsale
+unique et volontairement pauvre. Ce choix rendait les écarts attribuables, mais il
+laisse ouverte une objection immédiate : \emph{les conclusions tiennent-elles
+ailleurs que sur un perceptron multicouche ?} Une méthode d'incertitude qui ne
+survivrait pas au changement d'encodeur n'aurait aucune portée.
+
+Ce chapitre traite cette question sur deux fronts, et il faut dire d'emblée que
+l'un des deux est achevé et l'autre non. L'étude de cas de la
+section~\ref{sec:inception} porte sur une dorsale InceptionTime munie d'une tête
+évidentielle pure ; elle est publiée~\cite{sy2026inception} et ses résultats sont
+réels. Le croisement systématique de huit dorsales par six têtes
+(section~\ref{sec:grille}) dispose de son infrastructure et de son
+protocole~\cite{sy2026benchmark}, mais la grille n'a pas encore tourné : les
+tableaux correspondants sont vides, et ils sont présentés comme tels. Aucun
+chiffre n'est extrapolé.
+
+\section{Huit dorsales pour le signal ECG}
+
+Les dorsales retenues couvrent les grandes familles employées en classification
+ECG, du plus simple au plus expressif.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Les huit dorsales du croisement. Toutes reçoivent le même segment de
+$500$ échantillons et produisent une représentation de même dimension, de sorte
+que les têtes d'incertitude sont interchangeables.}
+\label{tab:dorsales}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{9.4cm}@{}}
+\toprule
+\textbf{Dorsale} & \textbf{Principe et raison de la présence} \\
+\midrule
+\texttt{mlp} & Deux couches denses. Témoin du chapitre~\ref{chap:hybride} : sert de
+plancher et de point de comparaison avec les résultats déjà publiés. \\
+\texttt{simplecnn} & Convolutions 1-D empilées. Plancher convolutif minimal. \\
+\texttt{resnet1d} & Connexions résiduelles. Référence de fait sur MIT-BIH. \\
+\texttt{xresnet1d} & Variante modernisée du ResNet (tige, réduction améliorée). \\
+\texttt{msresnet1d} & Résiduel multi-échelle : branches à noyaux de tailles
+différentes, adaptées à la coexistence du QRS bref et de l'onde T lente. \\
+\texttt{convnext1d} & Transposition 1-D de ConvNeXt : grands noyaux, normalisation
+par couche. Teste si les recettes de vision transfèrent au signal. \\
+\texttt{inception} & Convolutions parallèles multi-échelles~\cite{fawaz2020inceptiontime}.
+Dorsale de l'étude de cas de la section~\ref{sec:inception}. \\
+\texttt{transformer} & Auto-attention. Teste si les dépendances à longue portée
+apportent quelque chose que la convolution ne capture pas. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'éventail est choisi pour couvrir un axe précis : la convolution, l'attention, ou
+les deux. C'est la question que posait l'un des deux brouillons fusionnés dans
+l'Article~4, et elle n'a de sens que croisée avec la question de l'incertitude.
+
+\section{Croisement dorsale $\times$ tête d'incertitude}
+\label{sec:grille}
+
+\subsection{Le protocole}
+
+La grille croise les huit dorsales du tableau~\ref{tab:dorsales} avec les six
+têtes du chapitre~\ref{chap:hybride} --- \texttt{softmax}, \texttt{mc\_dropout},
+\texttt{deep\_ensemble}, \texttt{edl}, \texttt{bnn}, hybride --- sur cinq graines,
+soit $8 \times 6 \times 5 = 240$ cellules.
+
+Le principe qui gouverne le protocole est l'absence de réglage par cellule. Le
+même bloc d'entraînement --- pas d'apprentissage, calendrier des coefficients,
+critère d'arrêt, budget d'époques --- est appliqué identiquement à toutes les
+cellules. Un mécanisme de dérogation par dorsale existe dans la configuration pour
+les architectures qui divergeraient sous le protocole partagé ; il est vide, et
+c'est une condition de l'interprétation : dès qu'une cellule est réglée
+séparément, la différence observée cesse d'être attribuable.
+
+Ce choix a un coût assumé. Chaque dorsale prise isolément obtiendrait de meilleurs
+résultats avec des hyperparamètres propres, et les chiffres de la grille seront
+donc inférieurs à l'état de l'art par architecture. Ce n'est pas l'objet :
+l'étude compare des mécanismes d'incertitude à architecture contrôlée, elle ne
+concourt pas au classement des dorsales.
+
+\subsection{Pourquoi la grille n'a pas encore tourné}
+
+Le coût est la seule raison. La cellule \texttt{deep\_ensemble} demande cinq
+entraînements à elle seule, ce qui porte les $240$ cellules à environ
+$400$~entraînements complets sur $71\,734$ segments, pour un budget pouvant
+atteindre $90$ époques. Mesuré sur la machine de développement, l'entraînement
+d'InceptionTime demande de l'ordre de deux heures par époque sur le corpus
+complet : la grille est hors d'atteinte en local et exige un accélérateur
+graphique.
+
+L'infrastructure a donc été construite pour survivre à une exécution fragmentée.
+Chaque cellule écrit son fichier de métriques et est sautée au relancement, de
+sorte qu'une déconnexion ne coûte que la cellule en cours ; la grille se découpe
+en fragments exécutables en parallèle ; et les prédictions de chaque cellule sont
+conservées, ce qui permet de recalculer toute métrique ultérieure --- conforme au
+chapitre~\ref{chap:garanties}, diagnostic d'identifiabilité au
+chapitre~\ref{chap:identifiabilite} --- sans réentraîner quoi que ce soit. Les
+tableaux du manuscrit sont produits par un script de synthèse et insérés
+automatiquement, avec une table de couverture indiquant les cellules manquantes :
+une grille partielle reste donc exploitable.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{État de la grille au 25 septembre 2026.}
+\label{tab:etat-grille}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{7.2cm}l@{}}
+\toprule
+\textbf{Élément} & \textbf{État} \\
+\midrule
+Protocole unifié, configuration unique & Écrit \\
+Infrastructure de grille, reprise, découpage & Testée de bout en bout \\
+Instrumentation du coût d'inférence (§\ref{sec:cout}) & \textbf{À faire} \\
+Exécution des $240$ cellules & \textbf{Non lancée} \\
+Tableaux de résultats & \textbf{Vides} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Décomposition de variance : architecture ou mécanisme ?}
+
+La grille n'est pas seulement un tableau de résultats : elle permet de poser une
+question que le chapitre~\ref{chap:hybride} ne pouvait pas poser. Pour une
+métrique de fiabilité donnée, quelle part de sa variance s'explique par la
+dorsale, quelle part par la tête d'incertitude, et quelle part par la graine ?
+
+L'enjeu est direct. Si la variance est dominée par la tête, le choix du mécanisme
+d'incertitude prime et les conclusions du chapitre~\ref{chap:hybride} se
+transportent. Si elle est dominée par la dorsale, ces conclusions sont locales à
+l'architecture testée et le manuscrit doit le dire. Et si elle est dominée par la
+graine --- hypothèse que la section~\ref{sec:variabilite-ch2} rend tout sauf
+absurde --- alors la littérature qui compare des méthodes d'incertitude sur une
+exécution unique compare essentiellement du bruit.
+
+Le plan factoriel complet à cinq répétitions permet de trancher. \emph{Les
+résultats correspondants n'existent pas à ce jour.}
+
+\section{Étude de cas : InceptionTime évidentiel}
+\label{sec:inception}
+
+Cette section rapporte les résultats de l'Article~3~\cite{sy2026inception}, qui
+porte sur une dorsale InceptionTime à six blocs munie d'une tête évidentielle
+pure --- soit une cellule du croisement, entièrement instruite. Sa portée est
+délibérément étroite : la contribution est une mesure, pas une démonstration de
+supériorité.
+
+\subsection{Une disjonction par sujet, et non par enregistrement}
+\label{sec:sujet-disjoint}
+
+Le premier résultat de cette étude n'est pas un chiffre de performance mais une
+correction de protocole, obtenue en relisant les en-têtes de la base plutôt que sa
+documentation. Les enregistrements $201$ et $202$ portent le même quadruplet
+d'identification en première ligne de commentaire, et l'en-tête de $202$ précise
+explicitement qu'il provient de la même bande analogique que $201$. Il s'agit du
+même sujet. Un balayage des $48$ en-têtes ne révèle aucun autre cas.
+
+La conséquence est que la partition employée jusque-là --- celle du
+chapitre~\ref{chap:hybride}, qui place $202$ en validation et $201$ en test ---
+est disjointe au niveau de l'enregistrement mais non au niveau du sujet. Comme la
+validation sert à ajuster le facteur de rééchelonnement et les seuils
+d'abstention, le sujet reliait la sélection de modèle à l'évaluation. La
+correction consiste à regrouper $201$ et $202$ du côté test, ce qui sort le sujet
+de la sélection de modèle ; elle ne demande aucun réentraînement, puisque ni l'un
+ni l'autre n'appartient à l'ensemble d'entraînement. La validation passe de
+$15\,300$ à $13\,165$ segments et le test de $14\,340$ à $16\,475$.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Effet de la correction sujet sur les grandeurs principales. Aucune
+conclusion n'est renversée ; trois grandeurs se dégradent.}
+\label{tab:sujet-ch3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.6cm}ccc@{}}
+\toprule
+\textbf{Grandeur} & \textbf{Par enregistrement} & \textbf{Par sujet} & $\Delta$ \\
+\midrule
+Exactitude (ensemble $\times 5$) & $97{,}41$ & $96{,}85$ & $-0{,}56$ \\
+F1 macro (ensemble $\times 5$) & $55{,}64$ & $53{,}72$ & $-1{,}92$ \\
+Exactitude équilibrée & $53{,}53$ & $53{,}70$ & $+0{,}17$ \\
+Référence triviale « tout N » & $95{,}38$ & $95{,}53$ & $+0{,}14$ \\
+\textbf{Écart à la référence triviale} & $\mathbf{2{,}02}$ & $\mathbf{1{,}32}$ & $\mathbf{-0{,}70}$ \\
+ECE avant rééchelonnement & $0{,}1765$ & $0{,}1749$ & $-0{,}0016$ \\
+ECE après rééchelonnement & $0{,}0269$ & $0{,}0254$ & $-0{,}0015$ \\
+AUROC hors distribution (vacuité) & $0{,}731$ & $0{,}721$ & $-0{,}010$ \\
+Effectif de la classe F au test & $2$ & $3$ & $+1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La ligne à retenir du tableau~\ref{tab:sujet-ch3} est l'avant-dernière en
+importance et la plus gênante : l'écart à une référence triviale qui prédirait
+« N » pour tout segment tombe de $2{,}02$ à $1{,}32$ point. C'est peu, et il faut
+l'écrire ainsi. Deux des cinq membres de l'ensemble tombent d'ailleurs
+\emph{sous} cette référence triviale en exactitude.
+
+\subsection{Le plafond de preuve borne analytiquement la confiance}
+
+L'écrêtage de la preuve introduit au chapitre~\ref{chap:hybride} a une conséquence
+que l'on peut calculer plutôt que constater. Avec un plafond $e_{\max} = 20$ et
+$C = 5$ classes, la probabilité prédite maximale vaut
+\begin{equation}
+\label{eq:plafond}
+\hat{p}_{\max} \;=\; \frac{e_{\max} + 1}{e_{\max} + C} \;=\; \frac{21}{25} \;=\; 0{,}84 .
+\end{equation}
+Le maximum observé sur les données est exactement $0{,}840$, et $75{,}4$~\% des
+segments saturent ce plafond. Le modèle est donc \emph{sous-confiant par
+construction} : son diagramme de fiabilité s'interrompt abruptement à $0{,}84$, et
+son ECE de $0{,}175$ ne mesure pas un défaut d'apprentissage mais une propriété
+analytique de la tête.
+
+Le corollaire est encourageant : un tel biais est corrigible sans réentraînement.
+Un scalaire unique ajusté sur la validation ($T^\star = 0{,}0607$) ramène l'ECE de
+$0{,}175$ à $0{,}025$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch3_reliability_diagram.pdf}
+\caption[Le plafond de preuve, lu sur le diagramme de fiabilité]{Le plafond de
+preuve, lu sur le diagramme de fiabilité. À gauche, l'axe de confiance
+s'interrompt brutalement à $0{,}84$ : c'est la borne
+analytique~\eqref{eq:plafond}, non un comportement appris. À droite, le même
+modèle après rééchelonnement par un scalaire unique ajusté sur la validation ---
+l'ECE tombe de $0{,}175$ à $0{,}025$ sans réentraînement. Figure reprise de
+l'Article~3~\cite{sy2026inception}.}
+\label{fig:plafond-ch3}
+\end{figure} C'est une illustration utile de l'argument du
+chapitre~\ref{chap:cadre} : une métrique de calibration dégradée peut signaler un
+artefact de paramétrage plutôt qu'un défaut de fiabilité, et seule l'inspection du
+mécanisme permet de faire la différence.
+
+\subsection{L'incertitude évidentielle comme signal de décision}
+\label{sec:signal-decision}
+
+La question suivante est celle de l'utilité : la vacuité $\Unc_{\mathrm{vac}} = C/S$
+ordonne-t-elle les entrées mieux que des scores calculables sur le même réseau
+sans formulation évidentielle ?
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{AUROC de détection hors distribution selon le score employé. Pour un
+membre unique, la vacuité \emph{perd} contre deux scores élémentaires ; l'ordre
+s'inverse pour l'ensemble.}
+\label{tab:scores-ch3}
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Régime} & \textbf{Score} & \textbf{AUROC} $\uparrow$ \\
+\midrule
+\multirow{3}{*}{Membre unique}
+  & Vacuité $\Unc_{\mathrm{vac}} = C/S$ & $0{,}721$ \\
+  & $1 - \max_k \hat{p}_k$ & $0{,}738$ \\
+  & Entropie prédictive & $0{,}739$ \\
+\addlinespace
+\multirow{3}{*}{Ensemble ($\times 5$)}
+  & Vacuité moyenne $\bar{\Unc}_{\mathrm{vac}} = C/\bar{S}$ & $\mathbf{0{,}822}$ \\
+  & $1 - \max_k \hat{p}_k$ & $0{,}775$ \\
+  & Entropie prédictive & $0{,}783$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:scores-ch3} donne un résultat que l'on aurait pu être tenté de
+taire : \emph{pour un membre unique, la vacuité est battue} par deux scores qui ne
+demandent aucune machinerie évidentielle. L'ordre ne s'inverse qu'une fois les
+cinq membres agrégés. La lecture honnête est donc que le bénéfice attribué à la
+formulation évidentielle dans cette configuration provient pour une part de
+l'\emph{ensembling}, non de la Dirichlet seule --- ce qui est précisément
+pourquoi l'article restreint sa contribution revendiquée aux deux composants
+isolés expérimentalement, le plafond de preuve et l'agrégation.
+
+\subsection{Ce que le protocole par classe exclue mesure réellement}
+
+Un dernier résultat concerne la validité du protocole hors distribution employé
+depuis le chapitre~\ref{chap:hybride}. Sur plusieurs enregistrements contribuant à
+la partition hors distribution, le canal~$0$ n'est pas la dérivation MLII mais
+V5 : le protocole par classe exclue mélange donc deux choses, la nouveauté de
+classe et un changement de dérivation d'acquisition.
+
+Restreindre la sonde aux enregistrements de même dérivation permet de les
+séparer. L'AUROC passe alors de $0{,}822$ à $0{,}908$, et l'écart d'incertitude
+entre distribution et hors distribution de $+0{,}085$ à $+0{,}138$. Autrement dit,
+le protocole tel qu'il est employé dans la littérature --- et dans le
+chapitre~\ref{chap:hybride} --- \emph{sous-estime} la capacité de détection de
+nouveauté de classe, parce qu'il y superpose un décalage instrumental.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ch3_lead_confound.pdf}
+\caption[Le protocole par classe exclue confond deux effets]{Le protocole par
+classe exclue confond nouveauté de classe et changement de dérivation. À gauche
+l'écart d'incertitude $\Delta\Unc = \Unc_{\mathrm{OOD}} - \Unc_{\mathrm{ID}}$, à
+droite l'AUROC de détection, pour l'ensemble de la sonde puis restreints aux
+enregistrements de dérivation MLII, puis à ceux de dérivation V5. Sur les
+enregistrements V5, l'écart devient négatif et l'AUROC passe sous le hasard :
+le décalage instrumental joue en sens inverse de la nouveauté de classe et
+masque une partie de celle-ci. Figure reprise de
+l'Article~3~\cite{sy2026inception}.}
+\label{fig:derivation-ch3}
+\end{figure} C'est la
+première mesure, dans ce manuscrit, d'un effet de chaîne d'acquisition au sens de
+la section~\ref{sec:chaine} du chapitre~\ref{chap:cadre} ; et elle arrive par
+accident, ce qui souligne le besoin du protocole d'artéfacts délibéré prévu au
+chapitre~\ref{chap:garanties}.
+
+\subsection{Ce que cette étude ne permet pas de conclure}
+
+Trois réserves bornent tout ce qui précède, et elles sont inscrites dans
+l'article.
+
+D'abord, \emph{aucune supériorité n'est revendiquée} face à un softmax
+rééchelonné en température. La comparaison exigerait des entraînements contrôlés
+qui n'ont pas été faits, faute d'accélérateur disponible au moment de la
+révision ; les configurations correspondantes sont prêtes. Ensuite, la classe~F
+compte trois segments de test et n'est jamais prédite : son F1 vaut $0{,}000$ et
+elle n'est pas évaluable. Enfin, la dispersion inter-graines reste massive --- le
+F1 macro varie de $42{,}1$ à $55{,}7$ selon le membre, soit $\pm 5{,}98$ points
+d'écart-type --- ce qui reconduit exactement le constat de la
+section~\ref{sec:variabilite-ch2}.
+
+\section{Le coût de l'incertitude}
+\label{sec:cout}
+
+Les chapitres précédents ont comparé des mécanismes d'incertitude sur leur
+fiabilité seule. C'est incomplet : tant que le coût n'est pas mesuré dans la même
+table, l'arbitrage entre un ensemble à cinq membres et une tête évidentielle à une
+passe reste une opinion. Le comité de suivi l'a signalé comme un risque pour tout
+déploiement en ressources contraintes, et la section y répond en chiffrant trois
+grandeurs par cellule de la grille : la latence d'inférence, l'empreinte mémoire,
+et le nombre de paramètres imputable à la tête d'incertitude.
+
+Le budget de passes avant est connu \emph{a priori} et rappelé au
+tableau~\ref{tab:cout-ch3} ; c'est le facteur dominant, mais pas le seul, puisque
+les têtes ne coûtent pas le même nombre de paramètres ni la même empreinte.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}\footnotesize
+\caption{Budget d'inférence par tête, tel que fixé par le protocole. Les colonnes
+de latence, de mémoire et de paramètres sont à produire par l'instrumentation.}
+\label{tab:cout-ch3}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Tête} & \textbf{Passes avant} & \textbf{Entraîn.} & \textbf{Latence, mémoire, param.} \\
+\midrule
+\texttt{softmax} & $1$ & $1$ & à mesurer \\
+\texttt{edl} & $1$ & $1$ & à mesurer \\
+\texttt{mc\_dropout} & $30$ & $1$ & à mesurer \\
+\texttt{bnn} & $30$ & $1$ & à mesurer \\
+hybride & $30$ & $1$ & à mesurer \\
+\texttt{deep\_ensemble} & $5$ & $5$ & à mesurer \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Une contrainte d'ordonnancement en découle, et elle est impérative :
+\textbf{l'instrumentation doit précéder le lancement de la grille}. Les poids sont
+supprimés cellule par cellule pour tenir dans le budget de stockage ; une mesure
+de latence oubliée exigerait de réentraîner les $400$~modèles.
+
+\section{Extension multi-jeux de données}
+
+Tout ce qui précède porte sur MIT-BIH. L'intégration de PTB-XL~\cite{wagner2020ptbxl},
+avec son protocole de référence~\cite{strodthoff2021deep}, est la condition de
+toute affirmation de généralisation, et elle n'est pas faite. Ce n'est pas une
+limite parmi d'autres : c'est le verrou principal du manuscrit, et le comité de
+suivi l'a désigné comme tel.
+
+Le passage n'est pas une simple substitution de jeu de données. PTB-XL annote au
+niveau de l'enregistrement et non du battement, comporte douze dérivations contre
+deux, et échantillonne à $500$~Hz contre $360$ : la tâche, la granularité et la
+chaîne d'acquisition changent simultanément. La section~\ref{sec:sujet-disjoint}
+vient précisément de montrer ce qu'un changement de dérivation non contrôlé peut
+faire à une mesure d'incertitude.
+
+\section{Ce que le benchmark établit, et ce qu'il ne peut pas établir}
+
+Au terme de ce chapitre, l'état des acquis est le suivant. Une cellule du
+croisement est entièrement instruite, et elle livre trois enseignements
+transportables : la disjonction par enregistrement n'est pas la disjonction par
+sujet ; une calibration dégradée peut être une propriété analytique de la tête
+plutôt qu'un défaut d'apprentissage ; et le protocole hors distribution par classe
+exclue mesure autre chose que ce qu'il annonce. Le croisement complet, lui, reste
+à produire.
+
+Il faut surtout être clair sur ce que ce chapitre ne pourra pas établir, même une
+fois la grille exécutée. Toutes ses métriques --- exactitude, F1, ECE, AURC,
+AUROC hors distribution --- portent sur la prédiction ou sur l'incertitude
+\emph{totale}. Aucune n'évalue la décomposition entre $\Uep$ et $\Ual$, pour la
+raison analysée en section~\ref{sec:angle-mort} du chapitre~\ref{chap:cadre}. Un
+croisement $8 \times 6 \times 5$ intégralement renseigné ne dirait donc toujours
+rien de la validité de la séparation sur laquelle repose l'interprétation
+clinique des sorties.
+
+C'est cette limite, et non un manque de puissance de calcul, qui impose de
+changer d'instrument. Le chapitre suivant construit celui qui manque.

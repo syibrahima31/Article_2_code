@@ -1,0 +1,104 @@
+% ======================================================================
+%  Macros mathématiques + style du code Python (listings).
+% ======================================================================
+
+% --- Ensembles de nombres ---
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\Simplex}{\Delta}            % simplexe de probabilité
+
+% --- Probabilités et statistiques ---
+\newcommand{\prob}{\mathbb{P}}
+\newcommand{\E}{\mathbb{E}}
+\renewcommand{\Pr}{\mathbb{P}}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Ent}{H}            % entropie
+\DeclareMathOperator{\MI}{I}             % information mutuelle
+\newcommand{\KL}[2]{\mathrm{KL}\!\left(#1\,\|\,#2\right)}
+\newcommand{\JS}[2]{\mathrm{JS}\!\left(#1\,\|\,#2\right)}
+\newcommand{\KLname}{\mathrm{KL}}   % forme générique sans argument
+\newcommand{\JSname}{\mathrm{JS}}
+\newcommand{\Wass}{\mathcal{W}}
+\newcommand{\indep}{\perp\!\!\!\perp}
+\newcommand{\iid}{\textit{i.i.d.}}
+\newcommand{\given}{\mid}
+
+% --- Lois usuelles ---
+\newcommand{\Normal}{\mathcal{N}}
+\newcommand{\Dir}{\mathrm{Dir}}
+\newcommand{\Cat}{\mathrm{Cat}}
+\newcommand{\Bern}{\mathrm{Bernoulli}}
+\newcommand{\Mult}{\mathrm{Mult}}
+\newcommand{\Betadist}{\mathrm{Beta}}
+\newcommand{\Unif}{\mathrm{Unif}}
+
+% --- Opérateurs d'apprentissage ---
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\sgn}{sgn}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\quantile}{Quantile}
+
+% --- Délimiteurs ---
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
+\DeclarePairedDelimiter{\inner}{\langle}{\rangle}
+\DeclarePairedDelimiter{\set}{\{}{\}}
+\newcommand{\one}{\mathbf{1}}            % fonction indicatrice
+
+% --- Vecteurs / matrices ---
+\newcommand{\vx}{\bm{x}}
+\newcommand{\vy}{\bm{y}}
+\newcommand{\vz}{\bm{z}}
+\newcommand{\vX}{\bm{X}}
+\newcommand{\vY}{\bm{Y}}
+\newcommand{\vn}{\bm{n}}
+\newcommand{\vtheta}{\bm{\theta}}
+\newcommand{\valpha}{\bm{\alpha}}
+\newcommand{\vp}{\bm{p}}
+\newcommand{\vq}{\bm{q}}
+\newcommand{\vw}{\bm{w}}
+\newcommand{\mW}{\bm{W}}
+\newcommand{\data}{\mathcal{D}}
+\newcommand{\hypo}{\mathcal{H}}
+\newcommand{\loss}{\mathcal{L}}
+\newcommand{\model}{f}
+
+% --- Estimateurs ---
+\newcommand{\hp}{\hat{p}}
+\newcommand{\hy}{\hat{y}}
+\newcommand{\htheta}{\hat{\theta}}
+\newcommand{\hq}{\hat{q}}
+
+% ======================================================================
+%  Style du code Python (listings)
+% ======================================================================
+\definecolor{codebg}{rgb}{0.97,0.97,0.97}
+\definecolor{codekw}{rgb}{0.0,0.2,0.6}
+\definecolor{codestr}{rgb}{0.6,0.1,0.1}
+\definecolor{codecom}{rgb}{0.25,0.5,0.25}
+\definecolor{codenum}{rgb}{0.4,0.4,0.4}
+
+\lstdefinestyle{python}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecom}\itshape,
+  numberstyle=\tiny\color{codenum},
+  numbers=left, numbersep=8pt,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single, rulecolor=\color{black!30},
+  captionpos=b,
+  tabsize=4,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ç}{{\c c}}1
+}
+\lstset{style=python}

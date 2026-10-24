@@ -1,0 +1,536 @@
+\chapter{Divergences statistiques : KL, Jensen--Shannon, Wasserstein}
+\label{chap:divergences}
+\index{divergence}\index{divergence de Kullback--Leibler}\index{Jensen--Shannon}
+\index{distance de Wasserstein}\index{transport optimal}\index{Pinsker}
+
+\intuition{Comparer deux distributions est l'opération centrale de l'UQ :
+mesurer l'écart entre la loi prédite et la loi vraie (apprentissage), entre la
+loi d'entraînement et la loi de test (\emph{distribution shift},
+\autoref{part:ood}), ou entre une croyance a priori et a posteriori (EDL,
+\autoref{part:edl}). Mais il n'existe pas \emph{une} bonne notion de
+« distance entre lois » : la divergence de Kullback--Leibler, la divergence de
+Jensen--Shannon et la distance de Wasserstein ont des propriétés et des
+comportements radicalement différents. Ce chapitre les construit, les démontre,
+et explique \emph{quand} utiliser laquelle.}
+
+\section{Intuition et motivation}
+\label{sec:divergences:intuition}
+
+Reprenons la \autoref{prop:entropie_information:croisee} : apprendre, c'est
+minimiser $\KL{p}{q_\theta}$. Mais pourquoi cette divergence-là, asymétrique et
+non bornée ? Et que faire lorsque les deux lois ont des supports \emph{disjoints}
+(une image générée et une image réelle, deux nuages de points sans
+recouvrement) ? La KL vaut alors $+\infty$ et ne fournit aucun gradient
+exploitable \textemdash{} c'est précisément le problème qui a motivé les GAN de
+Wasserstein. Il nous faut donc un \emph{atlas} des divergences.
+
+\idee{Deux grandes familles cohabitent. Les \emph{$f$-divergences}
+(KL, Jensen--Shannon, variation totale) comparent les lois \emph{point par
+point} via le rapport des densités : aveugles à la géométrie, infinies sur
+supports disjoints. Les \emph{distances de transport} (Wasserstein) comparent
+les lois en \emph{déplaçant} la masse : sensibles à la géométrie, finies même
+sur supports disjoints.}
+
+\section{Un exemple concret}
+\label{sec:divergences:exemple}
+
+Soit $p=\delta_0$ (toute la masse en $0$) et $q_d=\delta_d$ (toute la masse en
+$d$). Pour $d\neq0$, les supports sont disjoints : $\KL{p}{q_d}=+\infty$ quel que
+soit $d$ \textemdash{} la KL ne « voit » pas que $d=0{,}1$ est proche et
+$d=100$ lointain. La distance de Wasserstein, elle, vaut $\Wass_1(p,q_d)=|d|$ :
+elle mesure littéralement la distance de transport. Pour comparer des modèles
+génératifs ou détecter une dérive progressive, cette différence est décisive.
+
+\section{Repères historiques}
+\label{sec:divergences:histoire}
+
+La divergence KL apparaît chez Kullback et Leibler (1951) comme « information
+pour la discrimination ». Le transport optimal remonte à Monge (1781,
+déplacement de déblais) puis à la relaxation de Kantorovich (1942), couronnée
+par la médaille Fields de Villani (2010). Leur irruption en apprentissage
+profond est récente : Jensen--Shannon au cœur des GAN (2014), Wasserstein pour
+les stabiliser (WGAN, 2017).
+
+\section{Cadre général : les \texorpdfstring{$f$}{f}-divergences}
+\label{sec:divergences:fdiv}
+
+\begin{definition}[$f$-divergence]
+\label{def:divergences:fdiv}
+Soit $f:(0,\infty)\to\R$ convexe avec $f(1)=0$. La \emph{$f$-divergence} de $p$
+à $q$ (densités par rapport à une mesure de référence) est
+\begin{equation}
+  D_f(p\,\|\,q)=\int q(x)\,f\!\Bigl(\frac{p(x)}{q(x)}\Bigr)\mathrm{d}x.
+  \label{eq:divergences:fdiv}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Positivité générale]
+\label{prop:divergences:fpos}
+$D_f(p\,\|\,q)\ge f(1)=0$, avec égalité si $p=q$ (et seulement si, quand $f$ est
+strictement convexe en $1$).
+\end{proposition}
+
+\begin{proof}
+Par l'inégalité de Jensen (\autoref{thm:esperance_variance:jensen}) appliquée à
+la mesure de probabilité $q$ et à la fonction convexe $f$, en posant
+$r(x)=p(x)/q(x)$ (d'espérance $\E_q[r]=\int q\cdot(p/q)=\int p=1$) :
+\[
+  D_f(p\|q)=\E_q[f(r)]\ \ge\ f\bigl(\E_q[r]\bigr)=f(1)=0.
+\]
+La stricte convexité donne l'égalité ssi $r$ est constant, soit $p=q$.
+\end{proof}
+
+\noindent
+On retrouve la KL avec $f(t)=t\log t$, la variation totale avec
+$f(t)=\tfrac12|t-1|$, et le $\chi^2$ avec $f(t)=(t-1)^2$. Cette unité conceptuelle
+est précieuse, mais les comportements diffèrent.
+
+\section{Divergence de Kullback--Leibler}
+\label{sec:divergences:kl}
+
+\begin{definition}[Divergence KL]
+\label{def:divergences:kl}
+\begin{equation}
+  \KL{p}{q}=\sum_x p(x)\log\frac{p(x)}{q(x)}\quad\text{(discret)},\qquad
+  \KL{p}{q}=\int p(x)\log\frac{p(x)}{q(x)}\,\mathrm{d}x\quad\text{(continu)}.
+  \label{eq:divergences:kl}
+\end{equation}
+On adopte $0\log\tfrac00=0$ et $p\log\tfrac p0=+\infty$ si $p>0$ : la KL est
+infinie dès que $q$ s'annule là où $p$ ne s'annule pas (\emph{défaut de
+support}).
+\end{definition}
+
+\begin{theoreme}[Inégalité de Gibbs]
+\label{thm:divergences:gibbs}
+$\KL{p}{q}\ge0$, avec égalité ssi $p=q$.
+\end{theoreme}
+
+\begin{proof}
+C'est la \autoref{prop:divergences:fpos} avec $f(t)=t\log t$ (strictement
+convexe). Démonstration directe : par concavité de $\log$ et Jensen,
+\[
+  -\KL{p}{q}=\sum_x p(x)\log\frac{q(x)}{p(x)}
+  \le\log\sum_x p(x)\frac{q(x)}{p(x)}=\log\sum_x q(x)=\log 1=0,
+\]
+d'où $\KL{p}{q}\ge0$ ; l'égalité (stricte concavité du log) impose
+$q/p$ constant, donc $p=q$.
+\end{proof}
+
+\noindent
+Cette inégalité, invoquée aux \autoref{chap:entropie_information}
+(positivité de la MI) et~\ref{chap:entropie_information} (entropie croisée), est
+donc maintenant pleinement démontrée.
+
+\begin{proposition}[Lien avec le maximum de vraisemblance]
+\label{prop:divergences:mle}
+Minimiser $\KL{p_{\text{data}}}{q_\theta}$ en $\theta$ équivaut, à une constante
+près, à maximiser la log-vraisemblance espérée
+$\E_{p_{\text{data}}}[\log q_\theta(X)]$.
+\end{proposition}
+
+\begin{proof}
+$\KL{p_{\text{data}}}{q_\theta}=\E_{p_{\text{data}}}[\log p_{\text{data}}(X)]
+-\E_{p_{\text{data}}}[\log q_\theta(X)]$. Le premier terme (l'opposé de
+l'entropie de $p_{\text{data}}$) ne dépend pas de $\theta$. Minimiser la KL revient
+donc à maximiser $\E_{p_{\text{data}}}[\log q_\theta(X)]$, dont la version empirique
+est la log-vraisemblance $\frac1n\sum_i\log q_\theta(x_i)$.
+\end{proof}
+
+\begin{exemple}[KL entre deux gaussiennes]
+\label{ex:divergences:klgauss}
+Pour $p=\Normal(\mu_1,\sigma_1^2)$ et $q=\Normal(\mu_2,\sigma_2^2)$,
+\begin{equation}
+  \KL{p}{q}=\log\frac{\sigma_2}{\sigma_1}
+  +\frac{\sigma_1^2+(\mu_1-\mu_2)^2}{2\sigma_2^2}-\frac12.
+  \label{eq:divergences:klgauss}
+\end{equation}
+On l'obtient en intégrant $\log(p/q)$ contre $p$, en utilisant
+$\E_p[X]=\mu_1$ et $\E_p[(X-\mu_1)^2]=\sigma_1^2$. Cette formule est omniprésente
+en inférence variationnelle (\autoref{chap:methodes_bayesiennes}) où $q$ est la
+loi approchante.
+\end{exemple}
+
+\subsection{Asymétrie : KL directe contre inverse}
+\label{sec:divergences:asymetrie}
+
+\begin{attentionbox}
+\textbf{Piège fondamental.} $\KL{p}{q}\neq\KL{q}{p}$ : la KL n'est \emph{pas} une
+distance (ni symétrique, ni triangulaire). Ce n'est pas un défaut mais une
+\emph{caractéristique} aux conséquences pratiques opposées :
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item \emph{KL directe} $\KL{p}{q}$ (\emph{forward}, couvre les modes) : pénalise
+  $q=0$ là où $p>0$. Minimiser sur $q$ force $q$ à \emph{couvrir tout le support}
+  de $p$ \textemdash{} $q$ s'étale (\emph{mode-covering}).
+  \item \emph{KL inverse} $\KL{q}{p}$ (\emph{reverse}, cherche un mode) : pénalise
+  $q>0$ là où $p=0$. Minimiser sur $q$ force $q$ à se concentrer sur \emph{un}
+  mode de $p$ \textemdash{} $q$ se contracte (\emph{mode-seeking}). C'est la KL de
+  l'inférence variationnelle.
+\end{itemize}
+\end{attentionbox}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.82\linewidth,height=5cm,axis lines=left,
+  domain=-6:6,samples=160,xlabel={$x$},ylabel={densité},
+  ymin=0,legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east},
+  ticklabel style={font=\scriptsize}]
+% cible bimodale
+\addplot[black,thick]
+  {0.5*exp(-(x+2.5)^2/0.5)/sqrt(2*pi*0.25)
+   +0.5*exp(-(x-2.5)^2/0.5)/sqrt(2*pi*0.25)};
+\addlegendentry{cible $p$ (bimodale)}
+% forward KL : large, couvre les deux modes
+\addplot[blue!60!black,thick,dashed]
+  {exp(-x^2/(2*7))/sqrt(2*pi*7)};
+\addlegendentry{forward : $q$ s'étale}
+% reverse KL : pique sur un mode
+\addplot[red!60!black,thick,dotted,line width=1.2pt]
+  {exp(-(x-2.5)^2/0.5)/sqrt(2*pi*0.25)};
+\addlegendentry{reverse : $q$ choisit un mode}
+\end{axis}
+\end{tikzpicture}
+\caption{Asymétrie de la KL face à une cible bimodale. La KL directe
+(\emph{forward}) étale $q$ pour couvrir les deux modes ; la KL inverse
+(\emph{reverse}) concentre $q$ sur un seul. Le choix de la direction détermine
+le comportement de l'approximation.}
+\label{fig:divergences:asymetrie}
+\end{figure}
+
+\section{Variation totale et inégalité de Pinsker}
+\label{sec:divergences:tv}
+
+\begin{definition}[Distance en variation totale]
+\label{def:divergences:tv}
+$\mathrm{TV}(p,q)=\tfrac12\sum_x|p(x)-q(x)|=\sup_{A}|p(A)-q(A)|$. C'est une
+vraie distance, bornée dans $[0,1]$.
+\end{definition}
+
+\begin{theoreme}[Inégalité de Pinsker]
+\label{thm:divergences:pinsker}
+$\mathrm{TV}(p,q)\le\sqrt{\tfrac12\,\KL{p}{q}}$.
+\end{theoreme}
+
+\noindent
+Pinsker (preuve en \autoref{app:proofs}) montre qu'une petite KL \emph{garantit}
+une petite distance en variation totale : contrôler la KL contrôle toutes les
+probabilités d'événements. La réciproque est fausse (la KL peut être infinie
+quand la TV est petite), ce qui re-souligne le caractère « dur » de la KL.
+
+\section{Divergence de Jensen--Shannon}
+\label{sec:divergences:js}
+
+\begin{definition}[Divergence de Jensen--Shannon]
+\label{def:divergences:js}
+En notant $m=\tfrac12(p+q)$ la loi moyenne,
+\begin{equation}
+  \JS{p}{q}=\tfrac12\KL{p}{m}+\tfrac12\KL{q}{m}.
+  \label{eq:divergences:js}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Propriétés de la JS]
+\label{prop:divergences:js}
+$\JS{p}{q}$ est \emph{symétrique}, toujours \emph{finie} (même sur supports
+disjoints), bornée par $\log 2$, nulle ssi $p=q$. De plus $\sqrt{\JS{p}{q}}$ est
+une \emph{distance} (vérifie l'inégalité triangulaire).
+\end{proposition}
+
+\begin{proof}[Idée]
+Symétrie : évidente sur \eqref{eq:divergences:js}. Finitude : $m\ge\tfrac12 p$ et
+$m\ge\tfrac12 q$, donc les rapports $p/m\le2$ et $q/m\le2$ restent bornés, d'où
+$\JS{p}{q}\le\log2$. Positivité : somme de KL positives (Gibbs). Le caractère
+métrique de $\sqrt{\JS{p}{q}}$ est un résultat classique (Endres--Schindelin,
+2003).
+\end{proof}
+
+\idee{La JS est la divergence implicitement minimisée par les GAN originels :
+le discriminateur optimal transforme l'objectif adversarial en
+$2\,\JS{p_{\text{data}}}{p_{\text{gen}}}-\log4$. Mais sa \emph{finitude} sur supports
+disjoints la rend \emph{plate} (gradient nul) quand les distributions ne se
+recouvrent pas \textemdash{} d'où le passage à Wasserstein.}
+
+\section{Distance de Wasserstein et transport optimal}
+\label{sec:divergences:wasserstein}
+
+\begin{definition}[Distance de Wasserstein]
+\label{def:divergences:wasserstein}
+Pour $p,q$ de moment d'ordre $r$ fini, la \emph{distance de Wasserstein} d'ordre
+$r$ est
+\begin{equation}
+  \Wass_r(p,q)=\Bigl(\inf_{\gamma\in\Pi(p,q)}\ \E_{(X,Y)\sim\gamma}
+  \bigl[\,\|X-Y\|^r\,\bigr]\Bigr)^{1/r},
+  \label{eq:divergences:wasserstein}
+\end{equation}
+où $\Pi(p,q)$ est l'ensemble des \emph{plans de transport} (lois jointes
+$\gamma$ de marginales $p$ et $q$). C'est le « coût minimal » pour transformer
+la pile de sable $p$ en la pile $q$.
+\end{definition}
+
+\begin{theoreme}[Dualité de Kantorovich--Rubinstein, cas $r=1$]
+\label{thm:divergences:dualite}
+\begin{equation}
+  \Wass_1(p,q)=\sup_{\|h\|_L\le1}\ \Bigl(\E_{p}[h(X)]-\E_{q}[h(Y)]\Bigr),
+  \label{eq:divergences:dualite}
+\end{equation}
+le supremum portant sur les fonctions $1$-lipschitziennes $h$.
+\end{theoreme}
+
+\noindent
+La preuve (dualité de la programmation linéaire en dimension infinie) figure en
+\autoref{app:proofs}. La forme duale \eqref{eq:divergences:dualite} est celle
+qu'optimise un WGAN : le « critique » $h$ est un réseau contraint à être
+lipschitzien.
+
+\begin{proposition}[Formules explicites]
+\label{prop:divergences:wformules}
+\leavevmode
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{En dimension $1$} :
+  $\Wass_1(p,q)=\int_\R|F_p(x)-F_q(x)|\,\mathrm{d}x
+  =\int_0^1|F_p^{-1}(u)-F_q^{-1}(u)|\,\mathrm{d}u$ : aire entre les fonctions de
+  répartition.
+  \item \textbf{Entre gaussiennes} :
+  $\Wass_2^2\bigl(\Normal(\mu_1,\sigma_1^2),\Normal(\mu_2,\sigma_2^2)\bigr)
+  =(\mu_1-\mu_2)^2+(\sigma_1-\sigma_2)^2$.
+  \item \textbf{Supports disjoints} : $\Wass_1(\delta_0,\delta_d)=|d|$, alors que
+  $\KL{\delta_0}{\delta_d}=\JS{\delta_0}{\delta_d}=\log2$ (constantes en $d$).
+\end{enumerate}
+\end{proposition}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.95]
+  % deux bosses disjointes
+  \begin{scope}
+  \draw[->] (-0.3,0)--(6.4,0) node[right]{$x$};
+  \draw[blue!60!black,thick] plot[domain=0:1.6,samples=40]
+    (\x,{1.3*exp(-(\x-0.8)^2/0.12)});
+  \draw[red!60!black,thick] plot[domain=3.4:5.0,samples=40]
+    (\x,{1.3*exp(-(\x-4.2)^2/0.12)});
+  \node[blue!60!black] at (0.8,1.55) {$p$};
+  \node[red!60!black] at (4.2,1.55) {$q$};
+  \draw[<->,thick,gray] (0.8,-0.35)--(4.2,-0.35)
+    node[midway,below]{$\Wass_1(p,q)=d$};
+  \node[align=left,font=\footnotesize] at (3.0,1.9)
+    {$\KL{p}{q}=+\infty$\\[-2pt] $\JS{p}{q}=\log2$ (constant)};
+  \end{scope}
+\end{tikzpicture}
+\caption{Sur des supports disjoints, KL et JS sont aveugles à l'éloignement
+(infinie / constante), tandis que Wasserstein croît linéairement avec la
+distance $d$. D'où son usage pour mesurer une dérive de distribution.}
+\label{fig:divergences:wasserstein}
+\end{figure}
+
+\section{Tableau comparatif}
+\label{sec:divergences:comparaison}
+
+\begin{table}[t]
+\centering
+\caption{Propriétés comparées des divergences. « Géométrie » = sensibilité à la
+distance entre supports.}
+\label{tab:divergences:comparaison}
+\begin{tabular}{lccccc}
+\toprule
+ & Symétrique & Distance & Bornée & Finie si disj. & Géométrie \\
+\midrule
+KL $\KL{p}{q}$        & non & non & non & non ($+\infty$) & non \\
+Variation totale      & oui & oui & $[0,1]$ & oui & non \\
+Jensen--Shannon       & oui & $\sqrt{\cdot}$ & $\log2$ & oui & non \\
+Wasserstein $\Wass_1$ & oui & oui & non & oui & \textbf{oui} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Algorithme : Wasserstein-1 empirique en dimension 1}
+\label{sec:divergences:algo}
+
+La formule par les quantiles
+(\autoref{prop:divergences:wformules}) rend $\Wass_1$ trivial à estimer en
+dimension~$1$ : il suffit de trier.
+
+\begin{algorithm}[H]
+\caption{Estimation de $\Wass_1$ entre deux échantillons (1D)}
+\label{algo:divergences:w1}
+\KwIn{échantillons $a_1,\dots,a_n$ de $p$ ; $b_1,\dots,b_n$ de $q$ (même taille)}
+\KwOut{estimation $\widehat{\Wass}_1(p,q)$}
+trier $a$ par ordre croissant : $a_{(1)}\le\cdots\le a_{(n)}$\;
+trier $b$ par ordre croissant : $b_{(1)}\le\cdots\le b_{(n)}$\;
+$\widehat{\Wass}_1\leftarrow \dfrac1n\sum_{i=1}^n \bigl|a_{(i)}-b_{(i)}\bigr|$
+  \tcp*{appariement des quantiles}
+\Return $\widehat{\Wass}_1$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} Trier (lignes~1--2) revient à estimer les
+fonctions quantiles $F_p^{-1}$ et $F_q^{-1}$ aux niveaux $i/n$. La ligne~3
+moyenne les écarts entre quantiles appariés : c'est exactement la version
+empirique de $\int_0^1|F_p^{-1}-F_q^{-1}|$. Le coût est dominé par le tri,
+$O(n\log n)$ \textemdash{} sans aucune optimisation de transport.
+
+\section{Implémentation en Python}
+\label{sec:divergences:code}
+
+On illustre la propriété qui distingue Wasserstein : sa croissance avec
+l'éloignement, là où la KL explose.
+
+\begin{lstlisting}[caption={KL vs Wasserstein quand on éloigne deux
+distributions.},label={lst:divergences:w1}]
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+def kl_gauss(m1, s1, m2, s2):                       # KL(N1 || N2)
+    return np.log(s2/s1) + (s1**2 + (m1-m2)**2)/(2*s2**2) - 0.5
+
+def w1_samples(a, b):                               # Wasserstein-1 empirique 1D
+    a, b = np.sort(a), np.sort(b)
+    return np.mean(np.abs(a - b))
+
+n = 50_000
+base = rng.normal(0.0, 1.0, n)
+for d in [0.0, 1.0, 3.0, 10.0]:
+    shifted = rng.normal(d, 1.0, n)
+    kl = kl_gauss(0.0, 1.0, d, 1.0)                 # = d^2/2 ici
+    w1 = w1_samples(base, shifted)
+    print(f"decalage d={d:5.1f}  KL={kl:7.2f}  W1={w1:5.2f}")
+# Sortie typique :
+# decalage d=  0.0  KL=   0.00  W1= 0.01
+# decalage d=  1.0  KL=   0.50  W1= 1.00
+# decalage d=  3.0  KL=   4.50  W1= 3.00
+# decalage d= 10.0  KL=  50.00  W1=10.00
+\end{lstlisting}
+
+\noindent
+La KL croît en $d^2/2$ (et exploserait pour des supports vraiment disjoints),
+tandis que $\Wass_1$ croît \emph{linéairement} en $d$, reflétant fidèlement
+l'ampleur de la dérive. C'est pourquoi Wasserstein est privilégiée pour
+quantifier un \emph{distribution shift} (\autoref{chap:distribution_shift}).
+
+\section{Analyse, limites et variantes}
+\label{sec:divergences:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Coût de Wasserstein.} En dimension $>1$, le calcul de
+  \eqref{eq:divergences:wasserstein} est un problème de transport de coût
+  $O(n^3)$ ; on l'approche par la régularisation entropique (algorithme de
+  Sinkhorn) ou les projections (\emph{sliced Wasserstein}).
+  \item \textbf{Estimation de la KL.} Estimer $\KL{p}{q}$ à partir
+  d'échantillons est difficile (estimateurs par $k$-plus-proches-voisins,
+  bornes variationnelles de Donsker--Varadhan). En EDL et en VI, on l'a heureusement
+  en forme close (Dirichlet, gaussiennes).
+  \item \textbf{Autres divergences.} Rényi, $\chi^2$, MMD (\emph{maximum mean
+  discrepancy}, à noyau) complètent l'atlas ; la MMD, comme Wasserstein, est
+  finie sur supports disjoints et sert aux tests de dérive à deux échantillons.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:divergences:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Quelle divergence pour entraîner un modèle ? »] La KL inverse pour
+  l'inférence variationnelle (mode-seeking, calcul en forme close), la KL directe
+  (= entropie croisée) pour la classification supervisée.
+  \item[« Quelle divergence pour détecter une dérive ? »] Wasserstein ou MMD,
+  car elles restent finies et informatives même sans recouvrement
+  (\autoref{part:ood}).
+  \item[{« Pourquoi la KL n'est-elle pas une distance ? »}] Elle viole la
+  symétrie et l'inégalité triangulaire. Si l'on veut une vraie métrique
+  informationnelle, prendre $\sqrt{\JS{p}{q}}$.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Les $f$-divergences (KL, variation totale, Jensen--Shannon) comparent deux lois
+par le rapport de leurs densités ; toutes sont positives (Jensen), nulles ssi
+les lois coïncident. La KL est asymétrique et non bornée : directe elle couvre
+les modes, inverse elle les cherche ; elle relie apprentissage et maximum de
+vraisemblance, mais explose sur supports disjoints. La JS la symétrise et la
+borne. La distance de Wasserstein, issue du transport optimal, est une vraie
+métrique sensible à la géométrie, finie même sans recouvrement, calculable par
+tri en dimension~$1$ et par sa forme duale lipschitzienne ailleurs. Le choix de
+la divergence dépend de l'usage : apprentissage, inférence variationnelle ou
+détection de dérive.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item $\KL{p}{q}\ge0$ (Gibbs), asymétrique, $+\infty$ sur supports disjoints.
+  \item Minimiser la KL directe $=$ maximum de vraisemblance.
+  \item Forward KL : mode-covering ; reverse KL : mode-seeking (VI).
+  \item Pinsker : $\mathrm{TV}\le\sqrt{\KL{p}{q}/2}$.
+  \item Wasserstein : métrique, géométrique, finie sur supports disjoints.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Traiter la KL comme une distance (symétrie, inégalité triangulaire :
+  fausses).
+  \item Confondre forward et reverse KL et s'étonner du comportement de $q$.
+  \item Utiliser la JS/KL pour mesurer une dérive entre supports disjoints
+  (plate ou infinie).
+  \item Oublier le coût $O(n^3)$ de Wasserstein en grande dimension.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:divergences:1}
+Vérifier la formule \eqref{eq:divergences:klgauss} pour
+$\KL{\Normal(\mu_1,\sigma_1^2)}{\Normal(\mu_2,\sigma_2^2)}$, puis la simplifier
+pour $\sigma_1=\sigma_2=\sigma$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:divergences:2}
+Montrer que pour deux lois de Bernoulli de paramètres $p$ et $q$,
+$\KL{p}{q}=p\log\frac pq+(1-p)\log\frac{1-p}{1-q}$, et qu'elle tend vers
+$+\infty$ quand $q\to0$ avec $p>0$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:divergences:3}
+Calculer $\Wass_1(\delta_0,\,\Unif([0,1]))$ à l'aide de la formule par les
+fonctions de répartition.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:divergences:1}.}
+Avec $p=\Normal(\mu_1,\sigma_1^2)$, $\log\frac pq=\log\frac{\sigma_2}{\sigma_1}
+-\frac{(x-\mu_1)^2}{2\sigma_1^2}+\frac{(x-\mu_2)^2}{2\sigma_2^2}$. En intégrant
+contre $p$ et en utilisant $\E_p[(X-\mu_1)^2]=\sigma_1^2$ et
+$\E_p[(X-\mu_2)^2]=\sigma_1^2+(\mu_1-\mu_2)^2$, on obtient
+\eqref{eq:divergences:klgauss}. Pour $\sigma_1=\sigma_2=\sigma$, les termes en
+$\log$ et le $-\tfrac12$ se simplifient : $\KL{p}{q}=\frac{(\mu_1-\mu_2)^2}{2\sigma^2}$
+(quadratique en l'écart des moyennes). \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:divergences:2}.}
+Application directe de \eqref{eq:divergences:kl} avec deux atomes $\{0,1\}$ :
+$\KL{p}{q}=p\log\frac pq+(1-p)\log\frac{1-p}{1-q}$. Quand $q\to0^+$ avec $p>0$, le
+terme $p\log\frac pq\to+\infty$ : la KL diverge dès que le modèle $q$ exclut
+($q=0$) une issue que la réalité $p$ autorise. C'est le \emph{défaut de support},
+raison pour laquelle on régularise toujours $q$ loin de $0$ (lissage,
+\emph{clipping}). \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:divergences:3}.}
+$F_{\delta_0}(x)=\one\{x\ge0\}$ et $F_{\Unif}(x)=x$ sur $[0,1]$. Sur $[0,1]$,
+$|F_{\delta_0}-F_{\Unif}|=|1-x|=1-x$. Donc
+$\Wass_1=\int_0^1(1-x)\,\mathrm{d}x=\tfrac12$. Transporter une masse ponctuelle en
+$0$ vers l'uniforme coûte en moyenne $1/2$, la distance moyenne au point. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Quelle divergence offre le meilleur compromis coût/sensibilité pour
+  \emph{détecter} et \emph{quantifier} une dérive de distribution en production ?
+  \emph{Voir} \autoref{part:ood}.
+  \item Les approximations de Wasserstein (Sinkhorn, sliced) préservent-elles
+  assez la géométrie pour l'UQ en grande dimension ?
+  \item Peut-on bâtir des pertes d'entraînement EDL fondées sur Wasserstein
+  plutôt que sur la KL pour mieux gérer l'OOD ? \emph{Voir} \autoref{part:edl}.
+\end{itemize}
+
+\section*{Références}
+Pour la KL et les $f$-divergences, \citet{cover2006elements} ; pour le transport
+optimal, le traité de \citet{villani2009optimal}. Les liens avec l'apprentissage
+profond (VI, GAN, dérive) sont développés aux \autoref{part:bayes}
+et~\ref{part:ood}.

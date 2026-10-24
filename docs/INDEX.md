@@ -31,6 +31,9 @@ Guide specifique pour utiliser PhysioNet MIT-BIH (download, extraction segments,
 - `docs/09_OUTPUTS_REFERENCE.md`
 Reference detaillee de toutes les sorties (schema, interpretation, cas run partiel).
 
+- `docs/10_GLOSSAIRE_DEBUTANT.md`
+Glossaire niveau zero pour comprendre les concepts (Python, ML, UQ, OOD, metriques, commandes).
+
 ## Liens rapides
 
 - Fichier principal d'entree: `src/main.py`
@@ -39,7 +42,3 @@ Reference detaillee de toutes les sorties (schema, interpretation, cas run parti
 - Data pipeline: `src/data_pipeline.py`
 - Generation manifests: `src/data/prepare_manifests.py`
 - Generation MITDB: `src/data/prepare_mitdb.py`
-
-
-
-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

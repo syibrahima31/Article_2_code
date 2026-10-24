@@ -1,0 +1,91 @@
+% ======================================================================
+%  Packages — chargés dans un ordre compatible (natbib -> hyperref ->
+%  glossaries -> cleveref en dernier).
+% ======================================================================
+
+% --- Encodage, langue, polices ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% --- Mise en page ---
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{emptypage}
+\usepackage{setspace}
+
+% --- Mathématiques ---
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{stmaryrd}      % \llbracket \rrbracket
+
+% --- Graphiques et couleurs ---
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,shapes.geometric,
+                decorations.pathmorphing,patterns,angles,quotes}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepgfplotslibrary{fillbetween}
+
+% --- Tableaux ---
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{tabularx}
+
+% --- Flottants, légendes ---
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% --- Listes ---
+\usepackage{enumitem}
+
+% --- Algorithmes ---
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+
+% --- Code source (listings, sans shell-escape) ---
+\usepackage{listings}
+
+% --- Boîtes pédagogiques légères (packages standards) ---
+\usepackage{mdframed}
+
+% --- Bibliographie ---
+\usepackage[round,authoryear]{natbib}
+
+% --- Index ---
+\usepackage{makeidx}
+
+% --- Liens (après natbib) ---
+\usepackage[colorlinks=true,
+            linkcolor=blue!55!black,
+            citecolor=green!45!black,
+            urlcolor=blue!70!black,
+            bookmarksnumbered=true,
+            bookmarksopen=true]{hyperref}
+
+% --- Glossaire / acronymes (après hyperref) ---
+\usepackage[acronym,toc,nonumberlist]{glossaries}
+
+% --- Références croisées intelligentes (en dernier) ---
+\usepackage[capitalise,nameinlink,noabbrev]{cleveref}
+
+% ======================================================================
+%  Réglages globaux
+% ======================================================================
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+\onehalfspacing
+
+% En-têtes
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\nouppercase{\leftmark}}
+\fancyhead[RO]{\nouppercase{\rightmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}

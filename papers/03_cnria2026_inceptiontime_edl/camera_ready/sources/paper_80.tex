@@ -1,0 +1,788 @@
+% =====================================================================
+%  IEEE CNRIA 2026\,--\,paper 80\,--\,camera-ready
+%  Multi-Scale Evidential Deep Learning for Uncertainty-Aware ECG
+%  Arrhythmia Classification
+%
+%  Rebuilt on 24 Oct 2026 from the IEEE PDF eXpress camera-ready
+%  (../CNRIA26_paper_80.pdf, certified 27 Sep 2026) after the original
+%  sources were lost. Figures: thesis/figures/ch3_reliability_diagram.pdf
+%  and ch3_uncertainty_panel.pdf, produced by
+%  scripts/make_paper2_reviewer_figures.py from outputs/paper2_reviewer/.
+%
+%  Build: latexmk -pdf paper_80.tex
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{xcolor}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\phat}{\hat{p}}
+\newcommand{\pbar}{\bar{p}}
+\newcommand{\emax}{e_{\max}}
+
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+
+\begin{document}
+
+\title{Multi-Scale Evidential Deep Learning for\\
+Uncertainty-Aware ECG Arrhythmia Classification}
+
+\author{%
+\IEEEauthorblockN{Ibrahima Sy}
+\IEEEauthorblockA{
+\textit{CRISIN'2D/LTISI Laboratory}\\
+\textit{Ecole Polytechnique de Thies}\\
+\textit{Institut Sup\'erieur d'Informatique (ISI)}\\
+Dakar, Senegal\\
+ibsy@groupeisi.com}
+\and
+\IEEEauthorblockN{Ndeye Fatou Ngom}
+\IEEEauthorblockA{
+\textit{CRISIN'2D/LTISI Laboratory}\\
+\textit{Ecole Polytechnique de Thies}\\
+Thies, Senegal}
+\and
+\IEEEauthorblockN{Cheikh H.\,T. Cherif Ndiaye}
+\IEEEauthorblockA{
+\textit{CRISIN'2D/LTISI Laboratory}\\
+\textit{Ecole Polytechnique de Thies}\\
+Thies, Senegal}
+}
+
+\IEEEpubid{\makebox[\columnwidth]{979-8-3195-2902-2/26/\$31.00~\copyright2026 IEEE\hfill}%
+\hspace{\columnsep}\makebox[\columnwidth]{ }}
+
+\maketitle
+
+\begin{abstract}\boldmath
+Most published ECG arrhythmia classifiers produce only point
+predictions, leaving unanswered the question a safety-critical system
+must answer: when should it decline to decide? We study
+InceptionTime-EDL, a six-block InceptionTime backbone with a pure
+Evidential Deep Learning head, and report a measured reliability
+profile rather than an accuracy claim. Evaluation uses a
+\emph{subject-disjoint} MIT-BIH partition\,--\,records 201 and 202 come
+from one patient and are grouped\,--\,with class Q withheld as an
+excluded-class out-of-distribution (OOD) probe. Macro-F1 varies by
+$\pm 5.98$ points across five seeded members, two of which fall below a
+trivial all-N classifier reaching $95.53\%$ against the ensemble's
+$96.85\%$. Calibration, measured rather than asserted, is poor in a
+diagnosable way: the evidence cap bounds confidence at $0.84$, $75.4\%$ of
+segments saturate it, and the model is under-confident by construction
+(ECE $= 0.175$); one scalar fitted on validation reduces this to
+$0.025$ without retraining. The uncertainty still ranks inputs usefully
+(OOD AUROC $0.822$, $0.908$ on lead-matched records), and we show the
+excluded-class protocol conflates class novelty with a change of
+acquisition lead. Two limits bound every conclusion: class F has three
+test segments and is not evaluable, and we claim no superiority over a
+temperature-scaled softmax, a comparison requiring retraining we did
+not perform.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ECG arrhythmia classification, MIT-BIH, InceptionTime, evidential deep
+learning, Dirichlet uncertainty, ensemble learning, out-of-distribution
+detection, class imbalance
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+% ---------------------------------------------------------------------
+
+Automated ECG interpretation is now indispensable in cardiac triage,
+especially where cardiologists are scarce. Deep convolutional models
+have closed the gap with human performance on MIT-BIH
+\cite{moody2001impact,goldberger2000physiobank} under the AAMI
+inter-patient protocol \cite{dechazal2004automatic}, several matching
+specialist accuracy
+\cite{hannun2019cardiologist,khan2023ecg,gao2021interpatient}. Yet this
+progress has focused almost entirely on discriminative accuracy,
+leaving a requirement tied directly to patient safety far less
+explored: expressing well-founded uncertainty, and recognising when an
+input lies outside the training distribution.
+
+A model deployed in a remote clinic will meet traces corrupted by
+motion artefacts, paced rhythms, or rare morphologies absent from
+training. Softmax classifiers are overconfident on such inputs
+\cite{ovadia2019trust,guo2017calibration}, misleading a clinician
+rather than triggering expert review. MC Dropout \cite{gal2016dropout}
+and Deep Ensembles \cite{lakshminarayanan2017ensembles} partially
+address this, at the cost of multiple inference passes.
+
+Evidential Deep Learning (EDL) \cite{sensoy2018evidential} offers an
+alternative: modelling the predictive distribution as a Dirichlet
+parameterised by network outputs makes uncertainty available at no cost
+beyond a single forward pass. InceptionTime \cite{fawaz2020inceptiontime}
+meanwhile captures temporal patterns at multiple scales, which suits ECG
+waveforms. To our knowledge the two have not been combined in the ECG
+domain.
+
+This paper studies that combination and reports what a full
+reliability evaluation of it shows. The scope is deliberately narrow:
+the contribution is a \emph{measurement}, not a demonstration of
+superiority. We evaluate the architecture under a documented
+\emph{subject-disjoint} MIT-BIH partition, verifying subject separation
+against the database headers rather than assuming it follows from
+record separation; we measure calibration instead of asserting it, and
+trace the error to an analytic property of the evidence cap; we
+evaluate the uncertainty as a decision signal through OOD detection, a
+three-way entropy decomposition, and selective prediction with a
+validation-fixed threshold; and we show that the excluded-class
+protocol conflates class novelty with a change of acquisition lead. Of
+the six components combined here, only the evidence cap and ensembling
+are isolated experimentally, and we restrict the contribution
+accordingly.
+
+% ---------------------------------------------------------------------
+\section{Related Work}
+% ---------------------------------------------------------------------
+
+\subsection{Discriminative Models for ECG Classification}
+
+Inter-patient MIT-BIH classification is dominated by deep 1-D
+convolutional networks \cite{hannun2019cardiologist}: the 1-D ResNet of
+Khan \emph{et al.} \cite{khan2023ecg} and the Residual Attention CNN of
+Gao \emph{et al.} \cite{gao2021interpatient} reach 98.5--98.6\%
+accuracy, and the DenseNet--GRU model of Guo \emph{et al.}
+\cite{guo2019interpatient} adds temporal modelling. In these works
+uncertainty is a secondary concern: predictions are deterministic, with
+no mechanism to flag ambiguous inputs. InceptionTime
+\cite{fawaz2020inceptiontime}, which captures features at multiple
+temporal scales through parallel convolutions, has not been applied to
+MIT-BIH under an excluded-class OOD protocol, nor paired with
+uncertainty estimation.
+
+\subsection{Uncertainty-Aware Approaches and Evidential Learning}
+
+Uncertainty-aware ECG classification is recent. UCTECG-Net
+\cite{asgharnezhad2026uctecg} combines a CNN-Transformer backbone with
+MC Dropout and deep ensembles (98.58\% accuracy); the multi-view
+approach of Ashhad \emph{et al.} \cite{ashhad2024multiview} fuses LSTM
+and Vision Transformer branches (98.8\%). Both are obtained on random
+divisions of presegmented beats rather than patient-exclusive
+partitions, so they are not commensurable with inter-patient results.
+More relevant is what they measure: neither reports a calibration
+metric, an OOD detection metric, or a selective-prediction analysis,
+and UCTECG-Net performs no out-of-distribution evaluation at all. The
+reliability quantities measured here are therefore largely absent from
+the closest prior work.
+
+The theoretical foundation for EDL was laid by Sensoy \emph{et al.}
+\cite{sensoy2018evidential}: placing a Dirichlet prior over the class
+simplex, rather than predicting a softmax distribution directly, lets
+the network express \emph{lack of evidence} as a signal distinct from
+class confusion. On an out-of-distribution input the total evidence
+stays low and $U$ approaches its maximum, independently of which class
+receives most evidence. EDL has not been applied to ECG classification
+with a multi-scale convolutional backbone, which is the gap this work
+addresses.
+
+% ---------------------------------------------------------------------
+\section{Proposed Method}
+% ---------------------------------------------------------------------
+
+\subsection{Problem Formulation}
+
+Each input $x\in\R^{L}$ is a z-score-normalised ECG segment of $L=500$
+samples at 360\,Hz, with label $y\in\{0,\dots,3\}$ over four active
+classes (N, S, V, F). Class Q ($y=4$) is withheld from training as an
+excluded-class OOD probe. The objective is to learn parameters $\theta$
+that yield accurate class probabilities $\phat$ on in-distribution
+inputs and an uncertainty score $U$ that is systematically elevated on
+class-Q inputs. We evaluate that score both as a ranking signal,
+through OOD detection and selective prediction, and as a probability,
+through calibration error; Section~\ref{sec:calibration} shows that it
+succeeds on the first and fails on the second.
+
+\subsection{InceptionTime Backbone}
+
+The backbone $f_\theta:\R^{L}\to\R^{512}$ maps a raw ECG segment to a
+512-dimensional feature vector. At the 360\,Hz sampling rate of MIT-BIH
+the three kernel widths correspond to 27.8, 55.6 and 111.1\,ms. These
+set the \emph{finest} scales the network resolves and should not be
+read as a one-to-one correspondence with waveform components: stacking
+six blocks gives an effective receptive field of
+$1+6\times(40-1)=235$ samples, about 653\,ms, which spans a complete
+cardiac cycle. The multi-scale design contributes resolution at short
+scales, not locality.
+
+Each Inception block applies four parallel branches to its input
+$\mathbf{h}\in\R^{C_{\text{in}}\times L}$: three convolutions of
+kernel size $k_j\in\{10,20,40\}$ after a $1\times1$ bottleneck, and a
+fourth applying a $1\times1$ convolution to a max-pooled copy of the
+input. The outputs are concatenated, batch-normalised and
+ReLU-activated. Six blocks form two groups of three with filter counts
+$n_f\in\{32,32,64\}$ then $\{64,128,128\}$; at each group boundary a
+residual shortcut is added,
+\begin{equation}
+  \mathbf{h}_{\text{out}} = \mathrm{ReLU}(\mathrm{BN}(\mathbf{h}_{\text{block}})
+  + \mathrm{Proj}(\mathbf{h}_{\text{in}}))\,,
+\end{equation}
+where $\mathrm{Proj}=\mathrm{BN}\circ\mathrm{Conv1d}_1$ matches the
+channel dimension. Global Average Pooling then collapses the temporal
+axis, yielding $\mathbf{h}\in\R^{512}$.
+
+\subsection{Evidential Deep Learning Head}
+\label{sec:edl-head}
+
+The EDL head $g_\phi:\R^{512}\to\R^{C}_{\ge0}$ maps the representation
+to non-negative evidence through a linear projection and a Softplus,
+$e_k=\mathrm{Softplus}(\mathbf{w}_k^{\top}\mathbf{h}+b_k)$. The
+Dirichlet concentration parameters $\alpha_k=e_k+1$ then determine the
+posterior over class probabilities, with mean predictions
+$\phat_k=\alpha_k/S$ where $S=\sum_c\alpha_c$, and total uncertainty
+\begin{equation}
+  U=\frac{C}{S}\in(0,1].
+\end{equation}
+Far from the training distribution evidence is weak across all
+classes, $S\to C$ and $U\to1$; a well-supported prediction drives $S$
+large and $U\to0$. An evidence cap of 20 prevents numerical overflow
+during early training, with two consequences that surface in the
+results: it bounds the attainable confidence at
+$(\emax+1)/(\emax+C)=0.84$ for $\emax=20$, $C=5$, and symmetrically
+bounds $U$ below by $C/(\emax+C)=0.2$. Section~\ref{sec:calibration}
+shows that these bounds, not the quality of the learned representation,
+dominate the measured calibration error.
+
+\subsection{Decomposing the Uncertainty}
+
+Reporting only the aggregate $U$ leaves untested the claim that a
+Dirichlet separates lack of evidence from class confusion. We therefore
+use the exact decomposition of predictive entropy into three
+non-negative channels. With $p^{(m)}=\bm{\alpha}^{(m)}/S^{(m)}$ and
+$\pbar=\E_m[p^{(m)}]$,
+\begin{align}
+  H[\pbar] &= \underbrace{H[\pbar]-\E_m H[p^{(m)}]}_{\text{epistemic}}
+             + \underbrace{\E_m\E_\pi H[\pi]}_{\text{aleatoric}} \nonumber\\[-3pt]
+           &\quad + \underbrace{\E_m H[p^{(m)}]-\E_m\E_\pi H[\pi]}_{\text{distributional}},
+  \label{eq:decomp}
+\end{align}
+the inner expectation being over $\pi\sim\mathrm{Dir}(\bm{\alpha}^{(m)})$,
+with closed form $\psi(S+1)-\sum_k(\alpha_k/S)\psi(\alpha_k+1)$. The
+distributional channel is evidential vacuity, which $U$ approximates;
+the epistemic channel is disagreement between members, identically zero
+for a single member.
+
+\subsection{Training Objective}
+
+The loss extends the EDL formulation of Sensoy \emph{et al.}
+\cite{sensoy2018evidential} with an epoch-dependent annealing
+coefficient:
+\begin{equation}
+  \mathcal{L}_{\text{EDL}}(\tau)=\mathcal{L}_{\text{fit}}
+  +\lambda(\tau)\,\mathcal{L}_{\text{KL}},
+\end{equation}
+where $\tau$ indexes the epoch. The fit loss penalises mean prediction
+error and predictive variance:
+\begin{equation}
+  \mathcal{L}_{\text{fit}}=\frac{1}{N}\sum_{i=1}^{N}\sum_{k=1}^{C}
+  \left[(y_{ik}-\phat_{ik})^2+\frac{\phat_{ik}(1-\phat_{ik})}{S_i+1}\right],
+  \label{eq:fit}
+\end{equation}
+with $y_{ik}$ the one-hot indicator. The KL term pushes the Dirichlet
+toward uniform after zeroing the correct-class evidence, discouraging
+high evidence on incorrect classes:
+\begin{equation}
+  \mathcal{L}_{\text{KL}}=\frac{1}{N}\sum_{i=1}^{N}
+  \mathrm{KL}[\mathrm{Dir}(\tilde{\boldsymbol{\alpha}}_i)\,\|\,\mathrm{Dir}(\mathbf{1})]\,,
+\end{equation}
+with $\tilde\alpha_{ik}=y_{ik}+(1-y_{ik})\alpha_{ik}$. The schedule
+$\lambda(\tau)=\min(\lambda_{\text{max}},\lambda_{\text{max}}\tau/\tau_{\text{warm}})$,
+$\lambda_{\text{max}}=0.05$, $\tau_{\text{warm}}=10$, lets the network first
+learn discriminative features under the fit loss alone.
+
+\subsection{Ensemble Aggregation}
+
+To reduce prediction variance on the minority classes we train five
+members independently from seeds 42--46, with identical architecture
+and hyperparameters, and average their Dirichlet mean vectors,
+$\pbar_k=\frac{1}{M}\sum_m\phat_k^{(m)}$ with $M=5$.
+
+Two caveats. A mixture of Dirichlets is not itself a Dirichlet, so
+$U=C/S$ is undefined for the ensemble; where a scalar score is needed
+for ranking we use $\bar U=C/\bar S$ with
+$\bar S=\frac{1}{M}\sum_m S^{(m)}$, explicitly a ranking statistic
+rather than a Dirichlet quantity, and where a grounded decomposition is
+required we use \eqref{eq:decomp}, well defined for any $M$. And the
+ensemble requires $M$ forward passes, not one: we report the single
+member and the ensemble as two distinct systems throughout, the
+single-pass property belonging to the former alone.
+
+% ---------------------------------------------------------------------
+\section{Experimental Evaluation}
+% ---------------------------------------------------------------------
+
+\subsection{Data, Partition, and OOD Protocol}
+
+All experiments use the MIT-BIH Arrhythmia Database
+\cite{moody2001impact,goldberger2000physiobank} with beat annotations
+mapped to AAMI classes \cite{dechazal2004automatic}. The symbol mapping
+is $\{$N, L, R, e, j$\}\to$ N; $\{$A, a, J, S$\}\to$ S;
+$\{$V, E$\}\to$ V; $\{$F$\}\to$ F; and $\{$/, f, Q, $|\}\to$ Q.
+
+\emph{Preprocessing.} Each segment is $L=500$ samples from channel 0
+around the annotated R peak, z-score normalised, with no band-pass
+filtering and no baseline-wander removal. Beat locations come from the
+database's expert annotations, not a QRS detector\,--\,a strong
+assumption we return to in Section~\ref{sec:discussion}.
+
+\emph{Partition.} The split is \emph{subject-disjoint}, which is a
+stronger property than record-disjoint and does not follow from it.
+MIT-BIH contains one pair of records taken from the same patient: the
+header comment lines of records 201 and 202 carry the identical tuple
+\texttt{68 M 1960 2851}, and the header of 202 states that it was taken
+from the same analog tape as 201. A record-disjoint split may therefore
+still place one patient on both sides of a model-selection boundary. We
+scanned all 48 headers and this is the only such pair; the two records
+are consequently assigned together, both to the test split, so that the
+patient is absent from model selection entirely. Neither record
+contributes training data, so this grouping is a repartition of
+held-out data and required no retraining. Table~\ref{tab:split} gives
+the assignment in full. The partition is inter-patient but is not the
+conventional DS1/DS2 partition, and the two should not be conflated.
+The verification script is released with the paper.
+
+\emph{OOD protocol.} All $8\,169$ class-Q segments are withheld from
+training and validation. Composition matters: $98.2\%$ come from the four
+paced records 102, 104, 107 and 217, all in the test split, so their
+non-Q beats were never seen in training; only $109$ beats ($1.3\%$) come
+from records that contributed training data, and excluding them leaves
+the results unchanged (AUROC
+$0.822\to0.825$). Channel 0 is lead V5
+rather than MLII in records 102, 104 and 114 (the last in validation),
+so $50.7\%$ of the probe comes from a different lead\,--\,a confound
+quantified in Section~\ref{sec:lead}.
+
+\begin{table}[t]
+\centering
+\caption{Record Assignment and Class Distribution. Records 201 and 202
+Share One Patient and Are Grouped in the Test Split.}
+\label{tab:split}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lp{94.9pt}rrrrr@{}}
+\toprule
+Split & Records & N & S & V & F & Q \\
+\midrule
+Train & 100, 101, 103, 105, 106, 108, 109, 112, 115--118, 122, 200,
+        203, 205, 208--210, 212, 213, 215, 219, 221--223, 232--234
+      & 63,183 & 2,343 & 5,419 & 789 & 0 \\\addlinespace[1pt]
+Val.  & 114, 119, 123, 124, 207, 214, 228
+      & 11,638 & 152 & 1,365 & 10 & 0 \\\addlinespace[1pt]
+Test  & 102, 104, 107, 111, 113, 121, \textbf{201}, \textbf{202}, 217,
+        220, 230, 231
+      & 15,738 & 285 & 449 & \textbf{3} & 0 \\\addlinespace[1pt]
+OOD   & 102, 104, 107, 217 ($98.2\%$)\linebreak $+$ 18 others
+      & 0 & 0 & 0 & 0 & 8,169 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Training Configuration}
+\label{sec:training}
+
+All five members are trained for up to 100 epochs, batch size 64, Adam
+without weight decay, with a linear warmup from $10^{-4}$ to
+$3\times10^{-4}$ over five epochs then cosine annealing to $10^{-6}$
+and gradients clipped at norm 1.0. Class imbalance is handled by a
+WeightedRandomSampler ($w_i=1/n_{y_i}$) acting on the training stream
+only, with label smoothing ($\varepsilon=0.05$) and the variance term
+of \eqref{eq:fit}. The EDL coefficients are an evidence cap of 20 and
+$\lambda_{\text{max}}=0.05$ with a 10-epoch warmup.
+Model selection used validation macro-F1 with early stopping after 20
+epochs without improvement. One qualification is owed: the checkpoints
+were selected on a validation set that still contained record 202.
+Regrouping the patient moves it out of validation, so the metrics are
+re-scored on the corrected partition, but the selection itself could
+not be replayed without per-epoch checkpoints, which were not retained.
+Since 202 contributes no training data, the residual effect is confined
+to which epoch was kept; we state it rather than leave it implicit.
+
+\subsection{Evaluation Metrics}
+\label{sec:metrics}
+
+Because class N accounts for $95.5\%$ of the test set, a trivial all-N
+classifier already reaches $95.53\%$ accuracy, against $96.85\%$ for our
+ensemble: a margin of $1.32$ points. Accuracy is therefore reported for
+continuity with the literature but is not evidence of balanced
+performance; balanced accuracy, MCC and macro-F1 carry that role, with
+$95\%$ bootstrap confidence intervals ($1\,000$ resamples).
+
+Class F must be flagged before any per-class number is read. It
+contributes \textbf{three} test segments. No precision, recall or F1
+computed on three samples can support a conclusion, and a single error
+moves the F1 by a third of its range; the class is reported for
+completeness and excluded from every claim. We therefore report
+macro-F1 twice: over all four classes, for comparability with the
+submitted version, and over the three evaluable classes N/S/V, which is
+the figure we discuss.
+
+Calibration is measured by expected and maximum calibration error (15
+bins), Brier score, negative log-likelihood and a reliability diagram;
+uncertainty as a decision signal by OOD detection (AUROC, AUPR,
+FPR@$95\%$TPR, minimum detection error) and selective prediction
+(risk--coverage, AURC, accuracy at fixed coverage). The ID-versus-OOD
+difference of means carries a bootstrap interval, a Mann--Whitney test
+and Cliff's $\delta$.
+
+\begin{table}[t]
+\centering
+\caption{Global Results, All Five Members. Macro-F1 Over All Four
+Classes and Over the Three Evaluable Ones (Class F Has Three Test
+Segments). Brackets: $95\%$ Bootstrap Intervals.}
+\label{tab:global}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Config. & Acc (\%) & \multicolumn{2}{c}{F1-macro (\%)} & Bal. acc (\%) & MCC \\
+\cmidrule(lr){3-4}
+ & & N/S/V/F & N/S/V & & \\
+\midrule
+seed 42 & 95.70 & 49.15 & 65.54 & 49.82 & 0.512 \\
+seed 43 & 91.02 & 43.20 & 57.61 & 47.32 & 0.324 \\
+seed 44 & 96.18 & 53.04 & 70.72 & 59.62 & 0.656 \\
+seed 45 & 97.31 & 55.73 & 74.31 & 55.54 & 0.685 \\
+seed 46 & 92.22 & 42.06 & 56.08 & 50.39 & 0.413 \\
+\midrule
+Mean $\pm$ std & $94.49$ & $48.64$ & $64.85$ & $52.54$ & $0.518$ \\
+               & $\pm2.71$ & $\pm5.98$ & $\pm7.97$ & $\pm4.96$ & $\pm0.155$ \\[1pt]
+Ensemble & \textbf{96.85} & \textbf{53.72} & \textbf{71.63} & 53.70 & 0.635 \\
+$\times$5 & {\tiny[96.58, 97.12]} & {\tiny[52.11, 55.22]} & {\tiny[69.44, 73.81]} & {\tiny[51.75, 71.38]} & \\
+\midrule
+Trivial all-N & 95.53 & 24.43 & 32.57 & 25.00 & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Implementation and Reproducibility}
+
+The model is implemented in PyTorch (Python $\geq 3.10$); the five
+members were trained on a single GPU, seeds 42--46 fixing
+initialisation and sampling. The split manifests with record
+identifiers, the subject-separation verification script, the training
+configurations, the checkpoints and the analysis scripts that
+regenerate every table and figure are released with the paper. All
+results are recomputed from the cached Dirichlet outputs; no retraining
+was performed for this revision.
+
+\subsection{Classification Performance Across Seeds}
+
+Table~\ref{tab:global} reports all five members rather than a single
+run. The variance is substantial: accuracy spans $91.02$--$97.31\%$ and
+macro-F1 $42.06$--$55.73\%$, with a standard deviation of $5.98$ points on
+macro-F1. Two consequences follow. First, no difference smaller than
+roughly six macro-F1 points can be interpreted under this protocol,
+which includes most of the margins reported in this literature. Second,
+seeds 43 and 46 fall below the $95.53\%$ trivial baseline on accuracy,
+confirming that accuracy is uninformative here. Restricting the
+macro-average to the three evaluable classes raises the figures but not
+the spread ($64.85\pm7.97$ across members, $71.63\%$ for the ensemble),
+confirming that the variance is a property of the training procedure
+rather than of the degenerate class F. The ensemble sits at the upper
+end of the member distribution, as variance reduction predicts, and its
+confidence intervals are correspondingly narrow.
+
+\subsection{Per-Class Behaviour}
+
+Ventricular beats (class V), the most clinically critical here, reach
+F1 $=0.637\pm0.156$ across members and $0.719$ for the ensemble;
+the spread of $0.16$ shows that the ensemble gain reported in the
+submitted version ($0.60\to0.73$, against a single seed) lies within
+member-to-member variation and is not a systematic effect.
+Supraventricular beats (class S) remain weak
+(F1 $=0.336\pm0.100$, $0.444$ for the ensemble). Class F is not
+evaluable, for the reason given in Section~\ref{sec:metrics}: three
+test segments, never predicted, F1 identically zero. The wide
+balanced-accuracy interval in Table~\ref{tab:global}, $[51.8, 71.4]$,
+is a direct consequence of that three-sample class.
+
+\begin{table}[t]
+\centering
+\caption{Per-Class Results: Mean $\pm$ Std Over Five Members, and
+Ensemble. Class F Is Not Evaluable (Three Test Segments).}
+\label{tab:perclass}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccccr@{}}
+\toprule
+Model & Class & Prec. & Rec. & F1 & Spec. & Supp. \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{Members\\(mean\\$\pm$ std)}}
+ & N & $.984{\scriptstyle\pm.007}$ & $.962{\scriptstyle\pm.025}$ & $.973{\scriptstyle\pm.015}$ & $.673{\scriptstyle\pm.138}$ & 15,738 \\
+ & S & $.284{\scriptstyle\pm.135}$ & $.474{\scriptstyle\pm.047}$ & $.336{\scriptstyle\pm.100}$ & $.971{\scriptstyle\pm.023}$ & 285 \\
+ & V & $.669{\scriptstyle\pm.198}$ & $.666{\scriptstyle\pm.220}$ & $.637{\scriptstyle\pm.156}$ & $.987{\scriptstyle\pm.014}$ & 449 \\
+ & F & $0$ & $0$ & $0$ & $1.000$ & \textbf{3} \\
+\midrule
+Ensemble & F1 & \multicolumn{5}{l}{N 0.986\quad S 0.444\quad V \textbf{0.719}\quad F 0 (n/a)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_reliability.pdf}
+\caption{Reliability diagram, ensemble of five. Left: every bin lies
+above the diagonal; the confidence axis stops at the ceiling $0.84$ set by
+the evidence cap. Right: one scalar fitted on validation removes most of
+the error.}
+\label{fig:reliability}
+\end{figure}
+
+\subsection{Calibration}
+\label{sec:calibration}
+
+The submitted version described the evidential uncertainty as
+calibrated without measuring it. Measured, it is not: the ensemble has
+$\mathrm{ECE}=0.175$, $\mathrm{MCE}=0.282$, Brier $0.087$ and NLL $0.272$;
+individual members give $\mathrm{ECE}=0.141\pm0.014$ and Brier
+$0.109\pm0.031$.
+
+The reliability diagram in Fig.~\ref{fig:reliability} identifies the
+cause precisely. Every bin lies above the diagonal, so the error is
+entirely \emph{under}-confidence, and the confidence axis terminates
+abruptly at $0.84$. This is the analytic bound of
+Section~\ref{sec:edl-head}: with $\emax=20$ and $C=5$, no input can be
+assigned a probability above $21/25$. The observed maximum is exactly
+$0.840$, and $75.4\%$ of test segments saturate it. Mean confidence is
+$0.794$ against an accuracy of $0.969$; the $0.175$ deficit is the ECE.
+
+To verify that this is a property of the cap rather than of the learned
+representation, we fit a single scalar $T$ on the validation set,
+$\alpha'=1+(\alpha-1)/T$, leaving all weights untouched. With
+$T^\star=0.061$, ECE falls to $0.025$, the Brier score from $0.087$ to
+$0.051$ and the NLL from $0.272$ to $0.114$, while only $0.39\%$ of arg-max
+decisions change (accuracy $96.85\to96.82$). The miscalibration is thus
+a reparameterisation artefact, correctable post hoc. The bias is in the
+safe direction\,--\,an under-confident classifier over-refers rather than
+over-commits\,--\,and since the evidence cap is a common stabilisation
+device, calibration figures for capped evidential models should be read
+with the induced ceiling in mind.
+
+\begin{table}[t]
+\centering
+\caption{Uncertainty as a Ranking Signal (OOD $=$ Positive Class).
+Components Refer to \eqref{eq:decomp}; the Lower Block Splits the Probe
+by Acquisition Lead.}
+\label{tab:ood}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Config. & Score & AUROC & AUPR & FPR@95 & $\Delta$ \\
+\midrule
+\multirow{3}{*}{Single}
+ & $U=C/S$ & 0.721 & 0.578 & 0.866 & $+0.078$ \\
+ & $1-\max_k\phat_k$ & 0.738 & 0.576 & 0.889 & $+0.077$ \\
+ & Predictive entropy & \textbf{0.739} & 0.580 & 0.884 & $+0.165$ \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{Ensemble\\$\times$5}}
+ & $\bar U=C/\bar S$ & \textbf{0.822} & \textbf{0.717} & \textbf{0.752} & $+0.085$ \\
+ & $1-\max_k\phat_k$ & 0.775 & 0.605 & 0.800 & $+0.110$ \\
+ & Distributional & 0.821 & 0.714 & 0.762 & $+0.038$ \\
+ & Aleatoric & 0.799 & 0.694 & 0.800 & $+0.166$ \\
+ & Epistemic & 0.730 & 0.475 & 0.808 & $+0.031$ \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{By lead, ensemble $\bar U$ (AUPR omitted: base rates differ)}} \\[1pt]
+Ensemble & MLII only & \textbf{0.908} & n/a & \textbf{0.421} & $\mathbf{+0.138}$ \\
+$\times$5 & V5 only & 0.690 & n/a & 0.952 & $+0.030$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_uncertainty_panel.pdf}
+\caption{Left: distributions of $U$ on ID and excluded-class OOD inputs;
+the spike at $U=0.2$ is the analytic floor $C/(\emax+C)$. Middle: OOD
+detection ROC. Right: risk--coverage curves.}
+\label{fig:uncertainty}
+\end{figure}
+
+\subsection{Uncertainty as a Decision Signal}
+
+Poor calibration of the absolute probabilities does not preclude a
+useful \emph{ranking}, which is what a deferral policy requires.
+Table~\ref{tab:ood} evaluates that ranking.
+
+\emph{OOD detection.} The single member reaches $\mathrm{AUROC}=$
+$0.721$ and the ensemble $0.822$, with FPR at $95\%$ TPR falling from $0.866$ to
+$0.752$. The ensemble therefore improves the uncertainty signal, not only
+the predictions, a point the submitted version missed by evaluating
+uncertainty on the single member alone.
+
+Because the Dirichlet mean $\phat$ is a proper probability vector, the
+two standard softmax scores, maximum softmax probability and predictive
+entropy, are computable on this same network, from the same features
+and the same split. They provide a partial controlled comparison that
+requires no retraining, and the result is negative for the single
+member: $0.738$ and $0.739$ respectively, against $0.721$ for $U$. The
+ordering reverses for the ensemble ($0.822$ against $0.775$ and $0.783$). The
+evidential score therefore earns its place only in combination with
+ensembling, which is a negative result for precisely the single-pass
+configuration on which any deployment argument would rest. We draw the
+corresponding conclusion in Section~\ref{sec:discussion} rather than
+qualifying it away.
+
+For the single member, $\Delta U=+0.0775$ with bootstrap CI
+$[0.0744, 0.0808]$, Mann--Whitney $p<10^{-300}$ and Cliff's
+$\delta=0.440$. The distributions do overlap substantially, as
+Fig.~\ref{fig:uncertainty} shows, but the effect is of medium-to-large
+size and is not attributable to sampling noise.
+
+\emph{Selective prediction.} Fig.~\ref{fig:uncertainty} gives the
+risk--coverage curves; $\mathrm{AURC}=0.0105$ for the ensemble against
+$0.0177$ for the single member. Accuracy rises from $96.85\%$ at full
+coverage to $98.41\%$ at $95\%$, $98.98\%$ at $90\%$ and $99.50\%$ at $80\%$, then
+flattens, leaving a residual set of confidently wrong predictions that
+no threshold on $U$ removes.
+
+Fixing the deferral threshold at the $90$th percentile of the
+\emph{validation} uncertainty and applying it unchanged to test and OOD
+data retains $86.1\%$ of ID cases at $99.30\%$ accuracy while deferring
+$62.4\%$ of class-Q inputs. At the $80$th percentile, coverage falls to
+$76.5\%$ with accuracy $99.52\%$ and $75.3\%$ deferred. These are the
+operating points the measurement supports; whether they are clinically
+acceptable is not a question this paper can answer.
+
+The middle block of Table~\ref{tab:ood} applies \eqref{eq:decomp}, and
+the channels do behave differently, the property the Dirichlet
+formulation is meant to provide: the distributional channel (vacuity)
+carries the OOD signal (AUROC $0.821$), whereas the epistemic channel is
+near-uninformative in precision terms (AUPR $0.475$ against a $0.331$ base
+rate). For a single member it is identically zero, so a purely
+evidential single-pass model has no access to member disagreement.
+
+\subsection{The OOD Probe Conflates Class Novelty with Lead Change}
+\label{sec:lead}
+
+Half the class-Q segments come from records 102 and 104, whose channel
+0 is lead V5 rather than MLII. A natural concern is that the measured
+gap reflects the acquisition change rather than class novelty. The
+lower block of Table~\ref{tab:ood} tests this directly, and the answer
+is not the expected one: restricting the probe to lead-matched records
+\emph{increases} the gap from $+0.085$ to $+0.138$ and raises AUROC
+from $0.822$ to $0.908$.
+
+The explanation is that records 102 and 104 also supply ID test
+segments. The lead change raises uncertainty on both sides of the
+comparison and therefore cancels in the difference. On the single
+member the cancellation is complete: $U_{\text{ID}}$ is $0.269$ on V5
+segments against $0.225$ on MLII, and $\Delta U$ becomes slightly
+negative ($-0.018$, AUROC $0.474$).
+
+The model therefore responds to class novelty more strongly than the
+aggregate figure suggests, and is separately sensitive to an
+acquisition-lead change, itself a form of distribution shift worth
+detecting. The defect was in a protocol that summed the two into one
+number, not in the model. We report the lead-matched figure as the
+class-novelty result.
+
+\subsection{Discussion and Limitations}
+\label{sec:discussion}
+
+The submitted version tabulated our accuracy alongside published
+inter-patient MIT-BIH results and claimed it remained directly
+comparable. That claim was incorrect and we withdraw it: the cited
+works use mutually incompatible protocols (ten-fold cross-validation
+\cite{khan2023ecg}, DS1/DS2 \cite{gao2021interpatient}, random $80/20$
+divisions of presegmented beats
+\cite{asgharnezhad2026uctecg,ashhad2024multiview}) differing in patient
+separation, preprocessing, segmentation and class composition, while
+ours additionally withholds class Q and has a non-evaluable class F.
+Reported accuracies of $98.5$--$98.8\%$ cannot be placed on the same axis
+as our $96.85\%$.
+
+The results support a considerably narrower claim than the submitted
+version made. What this paper establishes is a measurement, under a
+documented subject-disjoint protocol: an evidential head on a
+multi-scale backbone yields a deferral signal whose ranking quality we
+quantify (AUROC $0.822$ for the ensemble, $0.908$ on lead-matched records),
+whose absolute probabilities are not calibrated for a reason we can
+state exactly and correct post hoc, and whose advantage over the
+softmax scores computable on the same network is confined to the
+ensemble configuration.
+
+That last point deserves to be stated without softening, because it
+bears on the motivation for the method. On a single member\,--\,the only
+configuration with a single-pass cost\,--\,maximum softmax probability
+and predictive entropy both outrank evidential vacuity for OOD
+detection. The evidential formulation does not, on this dataset and
+this protocol, earn its place in the configuration that motivated it.
+We therefore make no efficiency argument and no deployment argument.
+
+Of the six components combined here\,--\,multi-scale kernels, the
+imbalance sampler, label smoothing, KL annealing, the evidence cap and
+ensembling\,--\,only the last two are isolated experimentally: the cap
+through its analytic and empirical effect on calibration, ensembling
+through side-by-side reporting on every metric. We restrict the
+contribution to those two and do not claim the others are validated;
+the corresponding ablations require retraining.
+
+The principal open question is the controlled comparison: a softmax
+head with temperature scaling, MC Dropout, and a softmax deep ensemble
+on this identical split with only the head changed. We release those
+configurations and the pipeline that consumes their outputs, but could
+not run the ten training jobs within the revision window. Until that
+experiment is run, the evidential head is one option among several
+whose relative merit on ECG data is unestablished.
+
+Further limitations qualify the results. The seed variance
+($\pm5.98$ macro-F1 points) is large enough that this protocol cannot
+resolve modest architectural differences, and two of five members fall
+below the trivial all-N classifier whose $95.53\%$ sits $1.32$ points below
+our ensemble. Class F, with three test segments, is not evaluable and
+no conclusion about fusion beats is drawn. The OOD evaluation covers a
+single excluded-class scenario, entangled with an acquisition shift
+(Section~\ref{sec:lead}), and model selection preceded the
+subject-level regrouping (Section~\ref{sec:training}). Finally, the
+experiments use annotation-centred beats from one historical database:
+continuous streams, R-peak detection error, artefacts, device and
+population shift, external cohorts such as PTB-XL, and inference-time,
+memory or energy measurements are all absent, so the single-pass
+property is an architectural fact, not a demonstrated deployment
+advantage.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+% ---------------------------------------------------------------------
+
+We studied InceptionTime-EDL and measured its reliability rather than
+claiming its accuracy. Under a subject-disjoint partition, all five
+seeds show a macro-F1 spread of $\pm5.98$ points, which bounds what
+this protocol can resolve, and place the ensemble $1.32$ points above a
+trivial all-N classifier. Measuring calibration shows the model is
+under-confident by construction: the evidence cap bounds confidence at
+$0.84$, $75.4\%$ of segments saturate it, and the resulting
+$\mathrm{ECE}=0.175$ falls to $0.025$ under a single post-hoc scalar. As
+a ranking signal the uncertainty is useful for the ensemble (OOD AUROC
+$0.822$, $0.908$ on lead-matched records), but on a single member it is
+outranked by the softmax scores computable on the same network\,--\,a
+negative result for the single-pass configuration. Separating the
+acquisition-lead confound showed that the excluded-class protocol sums
+class novelty and acquisition shift into one number that understates
+both. We claim no superiority over a temperature-scaled softmax;
+establishing that requires the controlled retraining whose
+configurations we release. What the paper offers is a measured
+reliability profile under a documented inter-patient protocol, negative
+findings included.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

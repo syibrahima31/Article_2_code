@@ -1,0 +1,369 @@
+\documentclass[conference]{IEEEtran}
+
+% ==================================================================
+%  ARTICLE 4 — Unified benchmark: backbone x uncertainty head x seed
+%  Supersedes and merges two earlier drafts:
+%    papers/paper2_resnet_hybrid/   (1D-ResNet hybrid)
+%    papers/paper3_transformer_edl/ (Convolution, Attention, or Both?)
+%  Merging them is deliberate: separately they invite a salami-slicing
+%  objection; together they are one controlled 8 x 6 study.
+%
+%  STATUS OF THE NUMBERS
+%    NONE of the grid results exist yet. Every \TBD in this file is
+%    filled by running the benchmark, which needs a GPU:
+%       bash scripts/prepare_benchmark_upload.sh
+%       -> upload the zip, open notebooks/colab_benchmark_unified.ipynb
+%       -> python -m scripts.run_benchmark_grid --device cuda
+%       -> python -m scripts.summarize_benchmark_grid \
+%              --root outputs/benchmark_unified \
+%              --out  papers/05_benchmark_unified/en/tables
+%    The tables/ files are \input, so the summarizer drops the numbers
+%    in without any editing here. Search for \TBD to find the prose
+%    that still needs writing once the grid has run.
+%
+%  ALSO OPEN
+%    - PTB-XL is not integrated: no generalisation claim is made, and
+%      Sec. VI says so explicitly. Do not weaken that sentence.
+%    - Per-class F1 is computed per cell (f1_class_0..4 in metrics.json)
+%      but not yet tabulated here.
+% ==================================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[protrusion=true,expansion=true]{microtype}
+
+\newcommand{\Rbb}{\mathbb{R}}
+\newcommand{\Uep}{U_{\mathrm{ep}}}
+\newcommand{\Ual}{U_{\mathrm{al}}}
+\newcommand{\TBD}{\textbf{[TBD]}}
+
+\title{Backbone or Head? A Unified Benchmark of Uncertainty\\
+Quantification for ECG Arrhythmia Classification}
+
+\author{
+\IEEEauthorblockN{Ibrahima Sy}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  \textit{Institut Sup\'erieur d'Informatique (ISI)}\\
+  Dakar, Senegal\\
+  ibsy@groupeisi.com}
+\and
+\IEEEauthorblockN{Ndeye Fatou Ngom}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  Thies, Senegal}
+\and
+\IEEEauthorblockN{Cheikh H.\,T.\ Cherif Ndiaye}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  Thies, Senegal}
+}
+
+\begin{document}
+\maketitle
+
+% ─────────────────────────────────────────────────────────────────
+\begin{abstract}
+Papers proposing uncertainty quantification (UQ) for ECG classification vary
+the uncertainty mechanism and the feature extractor at the same time, so it is
+rarely possible to tell which of the two a reported improvement came from. We
+report a fully crossed benchmark that separates them: eight backbones spanning
+the architecture families used in the ECG literature---an MLP floor, four
+convolutional residual families, a modern convolutional design, a multi-scale
+inception network and a patch-embedding Transformer---each paired with each of
+six uncertainty heads---softmax, MC dropout, deep ensemble, evidential,
+Bayesian, and a hybrid Bayesian--evidential model---over five seeds, for $240$
+trained configurations on MIT-BIH under one shared protocol. Because only the
+backbone, the head and the seed vary, every difference is attributable. We
+evaluate discrimination, calibration, selective prediction and excluded-class
+out-of-distribution detection, and we ask three questions the single-axis
+literature cannot: whether the ranking of uncertainty heads is stable across
+backbones, whether the ranking of backbones is stable across heads, and which
+of the two axes accounts for more variance in each metric.
+\TBD---the findings are filled in once the grid has run.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ECG arrhythmia classification, MIT-BIH, uncertainty quantification, evidential
+deep learning, Bayesian neural networks, deep ensembles, benchmark, calibration,
+out-of-distribution detection
+\end{IEEEkeywords}
+
+% ─────────────────────────────────────────────────────────────────
+\section{Introduction}
+\label{sec:intro}
+% ─────────────────────────────────────────────────────────────────
+
+\IEEEPARstart{A}{utomated} ECG arrhythmia classification is accurate enough to
+be deployed, and the remaining obstacle to clinical use is knowing when to
+distrust it \cite{ovadia2019can,guo2017calibration}. This is acute in
+low-resource settings, where automated triage substitutes for scarce expert
+review rather than assisting it, so a confident error is not caught downstream.
+A substantial literature has consequently added uncertainty quantification to
+ECG models: MC dropout \cite{gal2016dropout}, deep ensembles
+\cite{lakshminarayanan2017simple}, evidential heads
+\cite{sensoy2018evidential}, Bayesian weights \cite{blundell2015weight}, and
+combinations thereof.
+
+That literature has a structural problem. A paper proposing an uncertainty
+mechanism typically pairs it with the backbone the authors favour, and compares
+against published numbers obtained with different backbones, different splits,
+and different imbalance handling. The reported gain is thus a sum of three
+effects---mechanism, architecture, protocol---reported as one. Whether the
+mechanism would still win on another backbone is unknown, and the question is
+not idle: the two axes could easily interact, since an uncertainty head consumes
+whatever representation the backbone provides.
+
+This paper measures both axes at once. We train the full Cartesian product of
+eight backbones and six uncertainty heads, five seeds each, under a single
+protocol on MIT-BIH: identical loss schedule, identical imbalance handling,
+identical early stopping, identical excluded-class out-of-distribution (OOD)
+probe, and identical evaluation. Nothing varies but the backbone, the head and
+the seed, which is what makes the resulting table a controlled comparison rather
+than a collection of results.
+
+Our contributions are:
+\begin{enumerate}
+  \item \textbf{A fully crossed $8 \times 6 \times 5$ benchmark} on MIT-BIH
+  ($240$ trained configurations), the first for ECG UQ in which backbone and
+  uncertainty head are varied independently rather than jointly.
+  \item \textbf{An attribution of variance} between the two axes, per metric:
+  we quantify how much of the spread in accuracy, calibration, selective
+  prediction and OOD detection is explained by the choice of backbone versus
+  the choice of uncertainty head. \TBD
+  \item \textbf{A test of ranking stability}: whether the ordering of
+  uncertainty heads is preserved across backbones, and vice versa---the
+  assumption every single-axis paper makes implicitly. \TBD
+  \item \textbf{A reusable and resumable harness}: every cell writes its own
+  metrics and predictions, so the grid can be sharded across sessions and any
+  further metric recomputed without retraining.
+\end{enumerate}
+
+% ─────────────────────────────────────────────────────────────────
+\section{Related Work}
+\label{sec:related}
+% ─────────────────────────────────────────────────────────────────
+
+\subsection{Deep models for ECG classification}
+
+Convolutional networks dominate inter-patient MIT-BIH classification. Khan
+\textit{et al.} \cite{khan2023resnet} report 98.63\% accuracy and 92.63\%
+macro-F1 with a 1-D ResNet and SMOTE; Gao \textit{et al.} \cite{gao2021racnn}
+reach 98.5\% with a residual attention CNN; a CNN+RNN baseline
+\cite{cnnrnn2021} attains V-F1 $=89.5\%$ under strict inter-patient evaluation.
+InceptionTime \cite{fawaz2020inceptiontime} captures multi-scale temporal
+structure through parallel convolutions, and Transformers
+\cite{vaswani2017attention,dosovitskiy2021image} have been adapted to ECG
+\cite{natarajan2020transformer}. These works optimise accuracy and report no
+uncertainty.
+
+\subsection{Uncertainty quantification}
+
+MC dropout \cite{gal2016dropout} and deep ensembles
+\cite{lakshminarayanan2017simple} obtain uncertainty from repeated inference and
+remain the strongest general baselines \cite{ovadia2019can,ashukha2020pitfalls}.
+Evidential deep learning \cite{sensoy2018evidential} and prior networks
+\cite{malinin2018prior} instead predict the parameters of a Dirichlet
+distribution, giving uncertainty in a single forward pass. Variational Bayesian
+layers \cite{blundell2015weight} place a posterior over weights. Calibration
+\cite{guo2017calibration,minderer2021revisiting} and OOD detection
+\cite{hendrycks2017baselineiclr,lee2018unified,liu2020energy} supply the
+evaluation axes we adopt.
+
+\subsection{UQ for ECG, and the missing control}
+
+Uncertainty-aware ECG models such as UCTECG-Net \cite{uctecgnet2026} and the
+multi-view model of \cite{multiviewuncert2025} combine attention with MC dropout
+or ensembling. Surveys of UQ in ECG \cite{abdar2021review,gawlikowski2023survey}
+catalogue mechanisms but do not control for architecture. Each of these works
+fixes one backbone and varies the uncertainty mechanism, or fixes one mechanism
+and varies the backbone. We are not aware of a study that crosses the two, which
+is what is required before a statement of the form ``mechanism $A$ beats
+mechanism $B$ for ECG'' can be made at all.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Benchmark Design}
+\label{sec:design}
+% ─────────────────────────────────────────────────────────────────
+
+\subsection{Factorisation}
+
+Every model in the grid is the composition of a backbone and a head. A backbone
+is a map $f: \Rbb^{L} \to \Rbb^{d}$ from a z-scored single-lead segment to a
+segment-level feature; a head maps that feature to a predictive distribution and
+an uncertainty score. Fixing this interface is what makes the product
+well defined: all eight backbones obey the same contract, so any of them can
+feed any head.
+
+\subsection{The eight backbones}
+
+Chosen to span the families actually used in the ECG literature, and ordered by
+strength of local inductive bias:
+
+\begin{itemize}
+  \item \textbf{MLP} --- two fully connected layers on the raw segment. No
+  locality at all; the floor against which architectural benefit is measured.
+  \item \textbf{SimpleCNN} --- a conventional four-block Conv-BN-ReLU extractor.
+  \item \textbf{ResNet1D} --- 1-D residual network \cite{khan2023resnet}.
+  \item \textbf{xResNet1D} --- residual network with the modernised stem and
+  downsampling path.
+  \item \textbf{MSResNet1D} --- multi-scale residual branches.
+  \item \textbf{ConvNeXt1D} --- 1-D adaptation of the modernised convolutional
+  design (depthwise convolution, inverted bottleneck, layer norm).
+  \item \textbf{InceptionTime} --- parallel multi-scale convolutions
+  \cite{fawaz2020inceptiontime}.
+  \item \textbf{Transformer} --- patch-embedding encoder
+  \cite{vaswani2017attention,dosovitskiy2021image}, global receptive field, no
+  convolutional stem.
+\end{itemize}
+
+\subsection{The six uncertainty heads}
+
+\begin{itemize}
+  \item \textbf{Softmax} --- deterministic baseline; confidence is the maximum
+  softmax probability \cite{hendrycks2017baselineiclr}.
+  \item \textbf{MC dropout} --- dropout kept active at inference, $30$ passes
+  \cite{gal2016dropout}.
+  \item \textbf{Deep ensemble} --- five independently initialised members
+  \cite{lakshminarayanan2017simple}.
+  \item \textbf{EDL} --- Dirichlet head trained with the evidential loss,
+  single pass \cite{sensoy2018evidential}.
+  \item \textbf{BNN} --- variational Bayesian output layer with KL annealing
+  \cite{blundell2015weight}, $30$ passes.
+  \item \textbf{Hybrid} --- Bayesian layer feeding an evidential head, intended
+  to separate epistemic from aleatoric uncertainty.
+\end{itemize}
+
+The deep ensemble costs five trainings per cell, so the grid comprises $400$
+model fits in total.
+
+\subsection{Shared protocol}
+
+One training configuration is applied to all $240$ cells: Adam, batch size
+$128$, peak learning rate $3\times10^{-4}$, class-weighted loss with weights
+capped at $5$, label smoothing $0.02$, gradient-norm clipping at $1.0$, KL
+warm-up over $15$ epochs after a $5$-epoch burn-in, an evidence cap of $20$,
+early stopping on validation macro-F1 with patience $20$ after a minimum of
+$50$ epochs, and a $10$-epoch fine-tuning phase at a reduced learning rate.
+Because a single protocol cannot be optimal for eight architectures, this design
+trades peak per-architecture performance for comparability; that is the correct
+trade for the question asked, and we report it as a limitation in
+Sec.~\ref{sec:discussion}. No per-backbone tuning was applied.
+
+\subsection{Data and evaluation}
+
+Experiments use MIT-BIH \cite{moody2001impact,goldberger2000physiobank} with the
+AAMI mapping \cite{dechazal2004automatic}. Segments of $L = 500$ samples from
+channel 0 are z-score normalised. Class Q is withheld from training and used as
+an excluded-class OOD probe, following the protocol of our earlier work; the
+splits are given in Table~\ref{tab:splits}.
+
+\begin{table}[!t]
+\centering
+\caption{MIT-BIH AAMI split. Class Q is never trained on and is used only as the
+out-of-distribution probe.}
+\label{tab:splits}
+\begin{tabular}{lrrrrr}
+\toprule
+Split & N & S & V & F & Q \\
+\midrule
+Train      & 63{,}183 & 2{,}343 & 5{,}419 & 789 & 0 \\
+Validation & 13{,}698 & 207     & 1{,}384 & 11  & 0 \\
+Test (ID)  & 13{,}678 & 230     & 430     & 2   & 0 \\
+OOD        & 0        & 0       & 0       & 0   & 8{,}169 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We report accuracy and macro-F1 (discrimination); Brier score and expected
+calibration error over 15 bins (calibration); area under the risk--coverage
+curve, selective accuracy at 80\% coverage, and error-detection AUROC
+(selective prediction); and AUROC, AUPR and TNR at 95\% TPR against the
+excluded class (OOD detection). Macro-F1 is structurally depressed by the
+protocol---class F has two test segments and class Q is excluded---so it is
+comparable \emph{within} the grid but not against published inter-patient
+numbers; accuracy is comparable with the literature.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Results}
+\label{sec:results}
+% ─────────────────────────────────────────────────────────────────
+
+\input{tables/table_main.tex}
+
+\subsection{Does the choice of head survive a change of backbone?}
+\label{sub:head_stability}
+
+\TBD --- report the rank correlation of head orderings across backbones. The
+claim to test is the one the literature makes implicitly: that a head which wins
+on one architecture wins on the others.
+
+\subsection{Does the choice of backbone survive a change of head?}
+\label{sub:backbone_stability}
+
+\TBD --- the symmetric question. Of particular interest is whether the
+attention backbone's difficulty on this task, observed in our earlier
+single-head study, persists under every uncertainty head or is head-specific.
+
+\subsection{Which axis matters more?}
+\label{sub:variance}
+
+\TBD --- per metric, the share of variance attributable to the backbone, to the
+head, and to their interaction. The prior expectation, to be confirmed or
+refuted, is that discrimination is backbone-dominated while calibration and OOD
+detection are head-dominated.
+
+\input{tables/table_ece.tex}
+\input{tables/table_ood_auroc.tex}
+
+\subsection{Cost}
+\label{sub:cost}
+
+\TBD --- inference cost per head (single-pass for softmax and EDL, $30$ passes
+for MC dropout and BNN, five members for the ensemble) set against the measured
+benefit, since in a triage setting the compute budget is real.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Discussion}
+\label{sec:discussion}
+% ─────────────────────────────────────────────────────────────────
+
+\TBD --- written once the grid is complete.
+
+\paragraph{Limitations}
+Three are structural and hold whatever the results turn out to be. First, the
+benchmark covers a single dataset: PTB-XL is not integrated, so no claim of
+generalisation beyond MIT-BIH is made or implied here. Second, the shared
+protocol is deliberately untuned per architecture, which measures comparability
+rather than attainable peak performance; a backbone that would benefit from a
+different learning rate is penalised, and the ranking should be read
+accordingly. Third, the OOD evaluation uses a single excluded class and does not
+cover sensor artefacts, electrode misplacement or population shift, and class F
+has two test segments, so its per-class figures are not interpretable.
+
+A fourth limitation concerns the hybrid head specifically: the separation of
+epistemic and aleatoric uncertainty it reports should not be assumed to be
+meaningful without a dedicated test, a question we take up in companion work.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Conclusion}
+\label{sec:conclusion}
+% ─────────────────────────────────────────────────────────────────
+
+\TBD --- one paragraph, written from the completed grid, stating what the
+crossed design showed that a single-axis study could not.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references_ecg_uncertainty}
+
+\end{document}

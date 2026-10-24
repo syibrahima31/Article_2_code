@@ -1,0 +1,266 @@
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\usepackage[protrusion=true,expansion=false]{microtype}
+
+% final version: tighten float spacing to hold the paper at the 10-page limit
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{0pt}
+
+\begin{document}
+
+\title{Conformal Evidential Deep Learning for Guaranteed-Coverage ECG
+Arrhythmia Triage in Low-Resource Settings}
+\titlerunning{Conformal Evidential Deep Learning for ECG Triage}
+
+% ── CAMERA-READY VERSION: authors and affiliations restored ──
+\author{Ibrahima Sy\inst{1,2}\orcidID{0009-0007-9934-9462} \and
+        Ndeye Fatou Ngom\inst{1}\orcidID{0009-0004-4171-6619} \and
+        Cheikh H.\,T.\ Cherif Ndiaye\inst{1} \and
+        Alassane Mbaye\inst{3,4} \and
+        Papa Guirane Ndiaye\inst{4} \and
+        Bamba Diop\inst{4}}
+\authorrunning{I. Sy et al.}
+\institute{CRISIN'2D/LTISI Laboratory, Ecole Polytechnique de Thies,
+           Thies, Senegal \and
+           Institut Sup\'erieur d'Informatique (ISI), Dakar, Senegal \and
+           Universit\'e Cheikh Anta Diop (UCAD), Dakar, Senegal \and
+           H\^opital G\'en\'eral Idrissa Pouye (HOGIP), Dakar, Senegal\\
+           \email{ibsy@groupeisi.com}}
+
+\maketitle
+
+\begin{abstract}
+Deep ECG classifiers achieve high accuracy but output miscalibrated confidence scores, offering no formal guarantee that a prediction is trustworthy. This is a safety barrier in low-resource clinical settings, where an automated triage system must reliably defer ambiguous cases to a scarce cardiologist. We propose a conformal evidential framework that augments any classifier with distribution-free coverage guarantees: an Evidential Deep Learning head provides per-class evidence, and split conformal prediction (APS/RAPS) converts it into prediction sets that contain the true class with a user-specified probability (e.g.\ 95\%), regardless of model or data distribution. A trace is auto-classified when its set is a singleton, escalated to expert review when the set contains several classes, and flagged for abstention when no confident set can be formed. On MIT-BIH, our framework attains an empirical coverage of $98.5\%$ at the 95\% target (guarantee satisfied), with prediction sets of average size $1.14$ on in-distribution beats and a deferral rate of $40.8\%$ on out-of-distribution (excluded-class) inputs. Because the method is applied after training and works with any backbone, it adds no inference cost and requires no retraining, which makes it suitable for deployment on resource-constrained ECG devices.
+
+\keywords{ECG arrhythmia classification \and conformal prediction \and
+evidential deep learning \and coverage guarantee \and selective prediction
+\and clinical deferral \and low-resource healthcare \and MIT-BIH}
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Automated ECG interpretation can extend cardiac care to regions with few cardiologists, where it must act as a triage filter: confidently handle routine beats and escalate uncertain ones for expert review. The difficulty is that modern deep classifiers are poorly calibrated~\cite{guo2017calibration,ovadia2019can}: a 0.99 softmax score does not mean a 99\% chance of being correct, and confidence can be high on inputs far from the training distribution~\cite{hein2019relu}. Without a formal reliability statement, a clinician cannot know when to trust the model, which undermines safe deployment.
+
+Uncertainty quantification partially addresses this. Bayesian methods~\cite{blundell2015weight,gal2016dropout}, Deep Ensembles~\cite{lakshminarayanan2017simple}, and Evidential Deep Learning (EDL)~\cite{sensoy2018evidential} produce uncertainty scores, but these scores are themselves heuristic: they indicate relative confidence without a guaranteed error rate. What a clinical system needs is a statement of the form ``the true diagnosis is in this set with 95\% probability'', which is what conformal prediction provides~\cite{vovk2005algorithmic,angelopoulos2023gentle}.
+
+This paper combines the two. EDL supplies a single-pass evidential score; split conformal prediction~\cite{romano2020classification,angelopoulos2021uncertainty} converts the resulting probabilities into prediction sets with a distribution-free marginal coverage guarantee. The set size becomes a natural, interpretable triage signal: a singleton means confident auto-classification, a multi-class set means escalate to a cardiologist, and an uninformative set means abstain. Our contributions are (i)~a conformal evidential framework attaching a user-specified coverage guarantee to any ECG classifier, post-hoc and without retraining; (ii)~a set-size deferral rule turning that guarantee into an actionable triage decision (auto / escalate / abstain); (iii)~an evaluation on MIT-BIH under a patient-disjoint split showing the guarantee holds empirically, that sets are compact in-distribution, and that out-of-distribution inputs trigger systematic deferral; and (iv)~an ablation showing that the evidential head produces more informative conformal sets than an identically trained softmax classifier.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Uncertainty Quantification for Deep ECG Classification}
+\label{sub:rw-uq}
+
+Deep convolutional networks dominate automated arrhythmia analysis on MIT-BIH, reaching near cardiologist-level accuracy on beat classification~\cite{hannun2019cardiologist,khan2023resnet,gao2021racnn}. Their reliability, however, rests on two assumptions that rarely hold in deployment: that the test beats resemble the training distribution, and that the predicted probabilities are well calibrated. Modern deep classifiers violate both~\cite{guo2017calibration,ovadia2019can,hein2019relu}. Four families of remedies have been applied to ECG, each with a characteristic trade-off. \emph{Bayesian networks and MC Dropout}~\cite{blundell2015weight,gal2016dropout} estimate uncertainty from the spread of the predictive posterior, but require $T$ stochastic forward passes and deliver no error bound. \emph{Deep ensembles}~\cite{lakshminarayanan2017simple} remain the strongest empirical baseline under shift~\cite{ovadia2019can}, at $M\times$ the training and inference cost, which is prohibitive on an embedded device. \emph{Post-hoc calibration}~\cite{guo2017calibration} is cheap and post-hoc like our own layer, but only rescales confidences without bounding the error of any single prediction. \emph{Evidential and prior networks}~\cite{sensoy2018evidential,malinin2018prior} obtain an epistemic signal in one pass, the property we exploit; recent ECG-specific work follows this line~\cite{uctecgnet2026,multiviewuncert2025}. Their common limitation is that the resulting uncertainty is relative: the threshold separating confident from unconfident beats is chosen empirically and carries no statement about how often the retained predictions are wrong. Surveys of the field~\cite{abdar2021review} report the same pattern, with many proposed uncertainty scores but few error guarantees.
+
+\subsection{Principles and Variants of Conformal Prediction}
+\label{sub:rw-cp}
+
+Conformal prediction supplies the missing guarantee. Building on the framework of Vovk et al.~\cite{vovk2005algorithmic,angelopoulos2023gentle}, split CP converts any non-conformity score into prediction sets with finite-sample, distribution-free marginal coverage, requiring only \emph{exchangeability} of calibration and test data. Two quantities characterise a conformal predictor: its \emph{validity} (does empirical coverage meet the target?) and its \emph{efficiency} (how small are the sets?). Validity is a property of the procedure; efficiency is a property of the underlying score, which is why the choice of score source matters. The simplest score, $s(x,y)=1-\hat p_y$, yields valid but poorly adaptive sets. \emph{Adaptive Prediction Sets} (APS)~\cite{romano2020classification} accumulate probability mass in decreasing order until the true class is reached, with randomised tie-breaking for exact coverage; sets then grow naturally on ambiguous inputs, at the price of occasionally large sets caused by the noisy probability tail. \emph{Regularised APS} (RAPS)~\cite{angelopoulos2021uncertainty} penalises the inclusion of low-ranked classes, restoring compact sets while preserving validity. We therefore adopt it as our default.
+
+Three lines of work address the limits of the marginal guarantee. Class-conditional (Mondrian) CP~\cite{vovk2012conditional} calibrates one threshold per class, but needs enough calibration points within each class, which MIT-BIH's rarest AAMI classes do not provide. CP under covariate shift~\cite{tibshirani2019conformal} reweights the calibration scores when the shift can be estimated, which is not the case for the novel-class shift studied here. Conformal risk control~\cite{angelopoulos2024conformalrisk} extends coverage to monotone risks, so that a guarantee can be stated directly on a clinical cost.
+
+\subsection{Conformal Prediction in Medical AI and ECG}
+\label{sub:rw-medical}
+
+CP is increasingly used in clinical machine learning, where a guaranteed error rate has direct value~\cite{vazquez2022conformal}. In computational pathology, Olsson et al.~\cite{olsson2022estimating} conformalise a prostate-biopsy classifier and reduce diagnostic errors from 2\% to 0.1\% by flagging $22\%$ of cases as unreliable, which is the trade-off between safety and workload that motivates our triage rule; in radiology, Lu et al.~\cite{lu2022ordinal} build \emph{ordinal} prediction sets for spinal-stenosis severity; and closest to our setting, Folgado et al.~\cite{folgado2025conformal} show in a human-in-the-loop ECG study that clinicians read prediction sets as usable advice. Across this body of work, however, the conformalised score is almost invariably a plain softmax output, prediction sets are used as a binary reliable/unreliable flag rather than as a graded decision variable, and evaluation rarely separates in-distribution ambiguity from genuine novelty.
+
+\subsection{Research Gap}
+\label{sub:rw-gap}
+
+Table~\ref{tab:related} compares these approaches along the axes that matter for ECG triage in a low-resource setting, exposing a consistent split: uncertainty-quantification methods produce informative but heuristic scores at high inference cost, while conformal methods supply a cheap post-hoc guarantee but conformalise a miscalibrated softmax score and stop at a binary reliability flag.
+
+\begin{table}[t]
+\centering
+\caption{Critical comparison of uncertainty-aware approaches relevant to ECG triage. The Guarantee column gives the type of reliability statement, Passes the number of forward passes per prediction ($T$ = MC samples, $M$ = ensemble members), and Post-hoc whether the method applies to an already-trained model without retraining.}
+\label{tab:related}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccl}
+\toprule
+Approach & Repr.\ work & Guarantee & Passes & Post-hoc & Clinical output \\
+\midrule
+Post-hoc calibration    & \cite{guo2017calibration}                       & none (avg.\ calib.) & $1$ & yes & rescaled confidence \\
+Bayesian / MC Dropout   & \cite{blundell2015weight,gal2016dropout}        & none (heuristic)    & $T$ & no  & confidence threshold \\
+Deep ensembles          & \cite{lakshminarayanan2017simple}               & none (heuristic)    & $M$ & no  & confidence threshold \\
+Evidential / prior nets & \cite{sensoy2018evidential,malinin2018prior}    & none (heuristic)    & $1$ & no  & uncertainty threshold \\
+\midrule
+Split CP on softmax     & \cite{romano2020classification,angelopoulos2021uncertainty} & marginal coverage & $1$ & yes & prediction set \\
+CP in medical imaging   & \cite{olsson2022estimating,lu2022ordinal}       & marginal coverage   & $1$ & yes & reliable / unreliable flag \\
+Class-conditional CP    & \cite{vovk2012conditional}                      & per-class coverage  & $1$ & yes & prediction set \\
+\midrule
+\textbf{Ours}           & --                                              & marginal coverage   & $1$ & yes & auto / escalate / abstain \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The research gap is therefore threefold. First, ECG uncertainty methods provide a score without a guarantee, while conformal methods provide a guarantee but apply it to the weakest available score. Second, coverage is a statistical property, whereas triage requires a decision rule, and the mapping from set cardinality to a graded clinical action is not formalised in the ECG literature. Third, the behaviour of conformal sets under novel-class inputs is rarely quantified alongside in-distribution efficiency. Our contributions address these in turn. Two limits of scope apply: the backbone is deliberately generic and is not a contribution, and our guarantee is marginal rather than class-conditional.
+
+\section{Methods}
+\label{sec:method}
+
+This section presents the base classifier and its evidential head, the split conformal procedure that turns the resulting scores into prediction sets, the rule that maps a set size to a triage decision, and the evaluation metrics. Figure~\ref{fig:pipeline} summarises the workflow.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  >=Stealth, font=\small,
+  box/.style={draw, rounded corners, align=center, minimum height=11mm,
+              minimum width=18mm, fill=gray!8},
+  act/.style={draw, rounded corners, align=center, minimum height=8mm,
+              minimum width=30mm, fill=white},
+  lbl/.style={font=\footnotesize, align=center}]
+
+\node[box] (x) {ECG beat\\$x$};
+\node[box, right=7mm of x]   (cnn)  {1-D CNN\\backbone};
+\node[box, right=7mm of cnn] (edl)  {EDL head\\$\alpha_k = e_k{+}1$};
+\node[box, right=7mm of edl] (conf) {Split conformal\\APS / RAPS};
+\node[box, right=7mm of conf](set)  {Prediction\\set $C(x)$};
+
+\draw[->] (x)--(cnn);
+\draw[->] (cnn)--(edl);
+\draw[->] (edl)--(conf);
+\draw[->] (conf)--(set);
+
+\node[lbl, above=8mm of conf] (cal) {calibration set\\$\Rightarrow$ threshold $\hat q$};
+\draw[->, dashed] (cal)--(conf);
+
+\node[act, right=12mm of set, yshift=12mm]  (auto) {Auto-classify \quad $|C(x)|=1$};
+\node[act, right=12mm of set]               (esc)  {Escalate \quad $2\le|C(x)|<K$};
+\node[act, right=12mm of set, yshift=-12mm] (abst) {Abstain \quad $|C(x)|=K$};
+
+\draw[->] (set.east) -- (auto.west);
+\draw[->] (set.east) -- (esc.west);
+\draw[->] (set.east) -- (abst.west);
+\end{tikzpicture}}
+\caption{Overview of the conformal evidential triage framework. The size of the
+prediction set drives the clinical decision: a singleton is auto-classified, an
+ambiguous multi-class set is escalated, and an uninformative full set leads to
+abstention.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Generic Base Classifier}
+We deliberately use a standard 1-D CNN as the base feature extractor. The backbone is not a contribution: conformal prediction applies to any classifier, and a neutral base shows that the guarantees come from the framework rather than from a bespoke architecture. The CNN comprises four convolutional blocks ($\mathrm{Conv}\!\to\!\mathrm{BN}\!\to\!\mathrm{ReLU}$, $32$--$256$ channels) with dropout and global average pooling, feeding an EDL head: $e_k = \mathrm{Softplus}(w_k^\top h + b_k)$, $\alpha_k = e_k + 1$, $\hat p_k = \alpha_k / \sum_c \alpha_c$. Training uses a WeightedRandomSampler for class imbalance, a learning-rate warmup with cosine annealing, and the evidential loss with KL annealing; the softmax baseline (Section~\ref{sub:ablation}) uses the identical backbone and schedule with cross-entropy. All results are averaged over five training seeds.
+
+\subsection{Split Conformal Prediction}
+Given a calibration set $\{(x_i, y_i)\}_{i=1}^{n}$ disjoint from training, and a target miscoverage $\alpha$, we compute a non-conformity score $s(x_i, y_i)$ for each calibration point and set the threshold to the $\lceil (n+1)(1-\alpha)\rceil/n$ empirical quantile $\hat q$. For a test input, the prediction set is
+\begin{equation}
+C(x) = \{\, k : s(x, k) \le \hat q \,\}.
+\label{eq:set}
+\end{equation}
+Under exchangeability, this guarantees marginal coverage
+\begin{equation}
+\mathbb{P}\big(y \in C(x)\big) \ge 1 - \alpha,
+\label{eq:guarantee}
+\end{equation}
+distribution-free and model-agnostic. We use the APS score (cumulative probability mass up to the true class, with randomised tie-breaking for exact coverage) and its regularised variant RAPS, which penalises large sets for tighter, more informative predictions.
+
+\subsection{Set-Size Deferral Rule}
+The set size is mapped to a clinical action:
+\begin{center}
+\begin{tabular}{ll}
+$|C(x)| = 1$ & auto-classify (confident) \\
+$2 \le |C(x)| < K$ & escalate to cardiologist (ambiguous) \\
+$|C(x)| = K$ & abstain (uninformative) \\
+\end{tabular}
+\end{center}
+This converts the statistical guarantee \eqref{eq:guarantee} into an actionable, safety-aware triage policy.
+
+\subsection{Evaluation Metrics}
+\label{sub:metrics}
+On a test set $\{(x_i,y_i)\}_{i=1}^{m}$ with $K$ classes we report: \emph{empirical coverage} $\frac{1}{m}\sum_i \mathbf{1}[y_i \in C(x_i)]$, which should meet the target $1-\alpha$; \emph{average set size} $\frac{1}{m}\sum_i |C(x_i)|$, an efficiency measure (smaller is more informative at equal coverage); the \emph{deferral rate}, the fraction escalated to a clinician, i.e.\ with $|C(x_i)| \ge 2$; the \emph{full-abstention rate}, the fraction with the maximally uninformative set $|C(x_i)| = K$; and \emph{selective accuracy}, the top-1 accuracy on the auto-classified (singleton) subset. Coverage, set size and selective accuracy quantify in-distribution reliability; deferral and full-abstention, reported on the OOD split, quantify safety under distribution shift.
+
+\section{Results and Discussion}
+\label{sec:eval}
+
+This section gives the experimental protocol, analyses the results against each metric of Section~\ref{sub:metrics}, isolates the effect of the score source by ablation, and discusses the findings and their limits.
+
+\subsection{Setup}
+Experiments use MIT-BIH~\cite{moody2001impact,goldberger2000physiobank} with the AAMI mapping~\cite{dechazal2004automatic}; class Q is excluded from training and used as out-of-distribution (OOD). We adopt a patient-disjoint (inter-patient) split of the 48 records into training (29 records), validation (8), and test (11): no record appears in more than one partition, so calibration and test beats come from different patients. This is the clinically faithful protocol~\cite{dechazal2004automatic} and supports the exchangeability between calibration and test data on which the conformal guarantee~\eqref{eq:guarantee} relies. Validation serves as the conformal calibration set; coverage and set size are reported on the ID test set, deferral on the OOD set. We report APS and RAPS at 90\% and 95\% target coverage, averaged over five seeds (mean$\pm$std).
+\subsection{Performance Analysis}
+\label{sub:perf}
+\emph{Empirical coverage.} Table~\ref{tab:coverage} shows that coverage meets or exceeds the target at every level, reaching $98.5\%$ at the $95\%$ target, which validates the guarantee~\eqref{eq:guarantee}. Figure~\ref{fig:coverage}(a) confirms that the curve stays above the diagonal over the whole range of targets.
+\emph{Average set size.} Sets remain compact in distribution, from $1.07$ at the $90\%$ target to $1.14$ at $95\%$ for RAPS, and grow only as the target approaches $100\%$ (Fig.~\ref{fig:coverage}(b)). At equal coverage RAPS is slightly more efficient than APS, $1.14$ against $1.16$ at the $95\%$ target.
+
+\begin{table}[t]
+\centering
+\caption{Upper block: empirical coverage vs target on the ID test set ($n=5$ seeds, mean$\pm$std). Lower block: OOD (excluded class Q) behaviour at RAPS@95\%. The full-abstention rate ($|C(x)|=K$) is $0.0\%$ on the OOD split.}
+\label{tab:coverage}
+\begin{tabular}{llccc}
+\toprule
+Method & Split / target & Empirical coverage & Avg.\ set size & Deferral \\
+\midrule
+APS  & ID, 90\% & $98.3 \pm 0.4$ & $1.08 \pm 0.02$ & -- \\
+RAPS & ID, 90\% & $98.3 \pm 0.4$ & $1.07 \pm 0.02$ & -- \\
+APS  & ID, 95\% & $98.6 \pm 0.4$ & $1.16 \pm 0.06$ & -- \\
+RAPS & ID, 95\% & $98.5 \pm 0.4$ & $1.14 \pm 0.05$ & $11.1\%$ \\
+\midrule
+RAPS & OOD (class Q), 95\% & -- & $1.58$ & $40.8\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Deferral and full abstention.} On out-of-distribution beats the average set size rises to $1.58$ and the deferral rate to $40.8\%$, against $11.1\%$ in distribution (Table~\ref{tab:coverage}, lower block). Unseen morphologies are therefore escalated far more often than familiar ones, which is the intended safety behaviour. No input reaches the maximally uninformative set, so the full-abstention rate is $0.0\%$.
+
+\emph{Selective accuracy.} On the singleton subset that the system auto-classifies, top-1 accuracy reaches $98.9\%$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/coverage_size.pdf}
+\caption{Empirical coverage and average set size vs target coverage. Coverage tracks the diagonal (guarantee satisfied); set size grows with the target.}
+\label{fig:coverage}
+\end{figure}
+
+\subsection{Ablation on the Score Source}
+\label{sub:ablation}
+The conformal guarantee does not depend on how the underlying scores are produced, so a natural question is whether the evidential head yields better prediction sets than a plain softmax classifier trained under the same conditions. Table~\ref{tab:ablation} reports both. At matched coverage ($\approx$\,$98.5$--$98.9\%$) and identical selective accuracy ($98.9\%$), the evidential head produces smaller prediction sets ($1.14$ against $1.25$) and defers only $11.1\%$ of in-distribution beats, against $22.5\%$ for softmax (RAPS@95\%).
+\begin{table}[t]
+\centering
+\caption{Evidential vs softmax head under conformal prediction (RAPS@95\%, $n=5$, mean$\pm$std). Same backbone and training; only the head differs.}
+\label{tab:ablation}
+\begin{tabular}{lcccc}
+\toprule
+Head & Coverage & Set size (ID) & Defer (OOD) & Sel.\ acc \\
+\midrule
+Softmax (baseline) & $98.9$ & $1.25$ & $56.2\%$ & $98.9$ \\
+Evidential (ours)  & $98.5$ & $1.14$ & $40.8\%$ & $98.9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Clinical Utility}
+Taken together, these figures define a concrete triage policy: close to $89\%$ of in-distribution beats are handled automatically at $98.9\%$ accuracy, and the cardiologist sees the rest plus a large share of the unseen morphologies.
+
+\subsection{Discussion}
+\label{sub:discussion}
+
+The results support three claims: the coverage guarantee~\eqref{eq:guarantee} holds empirically at every target, with the mild over-coverage expected from finite calibration data; the set size is an informative triage signal, as one threshold yields both compact ID sets and systematic OOD deferral; and at matched coverage the evidential head halves the over-referral of an identically trained softmax classifier. Relative to existing uncertainty-aware ECG models (Table~\ref{tab:related}), the framework replaces a heuristic confidence score with a formal guarantee in a single forward pass, without retraining.
+
+\paragraph{Marginal coverage is not per-class coverage.} The guarantee~\eqref{eq:guarantee} binds the error rate averaged over the test distribution, and class N contributes $95\%$ of the test beats, so the marginal quantile is essentially the quantile of the normal-beat scores. Auditing the same five models class by class exposes what the aggregate hides: at the $95\%$ target, coverage is $1.000$ on N and $0.919 \pm 0.091$ on V, but $0.266 \pm 0.198$ on the supraventricular class S, and the worst of the eleven test patients is covered $0.831 \pm 0.200$ of the time. A clinician reading a set for a suspected supraventricular beat is therefore far less protected than the headline $98.5\%$ suggests. Class-conditional (Mondrian) calibration~\cite{vovk2012conditional} repairs this, lifting worst-class coverage to $0.948 \pm 0.003$ and class S to $0.976$, but at a price that cancels the clinical benefit: set size grows from $1.14$ to $2.10$ and deferral from $11.1\%$ to $89.6\%$, so nearly nine beats in ten reach the cardiologist. Conditional validity is thus a requirement on the minority-class accuracy of the base model, not something a post-hoc wrapper supplies; the operating point reported here is efficient in aggregate and explicitly unequal across classes. A companion study examines this trade-off and its conditioning axes in detail~\cite{sy2026conditional}.
+
+\paragraph{Scope of the out-of-distribution protocol.} Holding out AAMI class Q measures \emph{novel-class} (semantic) shift within the same recordings, patients, leads and acquisition hardware. Three consequences follow. First, the $40.8\%$ deferral rate says how often an unseen morphology is escalated, and nothing about the covariate shifts that dominate deployment: electrode placement, sensor and lead differences, motion and baseline artefact, or a change of patient population. Second, that shift is not estimable from the calibration data, so reweighting schemes for known covariate shift~\cite{tibshirani2019conformal} do not apply, and exchangeability, with it the guarantee~\eqref{eq:guarantee}, is not claimed on the OOD split, which is why the coverage entry of Table~\ref{tab:coverage} is empty there. Third, class Q is small and heterogeneous, grouping paced with unclassifiable beats, so that deferral rate rests on a narrow sample. The evaluation is also single-dataset: nothing here has been reproduced on an external cohort such as PTB-XL, so these results evidence that the framework behaves as intended on MIT-BIH, not that it transfers.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a conformal evidential framework that equips any ECG classifier with a distribution-free coverage guarantee and a set-size deferral rule for safe clinical triage. On MIT-BIH the guarantee is met empirically ($98.5\%$ coverage at the $95\%$ target) with compact in-distribution sets ($1.14$), systematic OOD deferral ($40.8\%$), and a clear advantage of the evidential head over a matched softmax baseline. Being post-hoc, backbone-agnostic and free at inference, the framework suits low-resource deployment. Future work will address external datasets such as PTB-XL, realistic distribution shifts, and class-conditional (Mondrian) guarantees.
+
+\section*{Acknowledgments}
+This work is supported by the FIRST (Fonds d'Impulsion de la Recherche Scientifique et Technique) project SIPREC-SEN, funded by the Senegalese Ministry of Higher Education, Research and Innovation (Ministère de l'Enseignement Supérieur, de la Recherche et de l'Innovation, MESRI).
+
+\bibliographystyle{splncs04}
+\bibliography{references_ecg_uncertainty}
+
+\end{document}

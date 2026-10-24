@@ -1,0 +1,5 @@
+$pdf_mode = 1;
+$bibtex_use = 1;
+$bibtex = 'biber %O %B';
+push @generated_exts, 'bbl', 'bcf', 'fls', 'run.xml', 'tdo';
+$clean_ext .= ' synctex.gz run.xml bbl bcf fdb_latexmk tdo lo* unq mw';

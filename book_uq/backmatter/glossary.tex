@@ -1,0 +1,66 @@
+% ======================================================================
+%  Définitions du glossaire et des acronymes.
+% ======================================================================
+
+% --- Acronymes ---
+\newacronym{ia}{IA}{Intelligence Artificielle}
+\newacronym{ml}{ML}{Machine Learning (apprentissage automatique)}
+\newacronym{dl}{DL}{Deep Learning (apprentissage profond)}
+\newacronym{uq}{UQ}{Uncertainty Quantification (quantification de l'incertitude)}
+\newacronym{edl}{EDL}{Evidential Deep Learning}
+\newacronym{ood}{OOD}{Out-of-Distribution (hors-distribution)}
+\newacronym{id}{ID}{In-Distribution (dans la distribution)}
+\newacronym{cp}{CP}{Conformal Prediction (prédiction conforme)}
+\newacronym{aps}{APS}{Adaptive Prediction Sets}
+\newacronym{raps}{RAPS}{Regularized Adaptive Prediction Sets}
+\newacronym{ece}{ECE}{Expected Calibration Error}
+\newacronym{nll}{NLL}{Negative Log-Likelihood}
+\newacronym{mle}{MLE}{Maximum Likelihood Estimation}
+\newacronym{map}{MAP}{Maximum A Posteriori}
+\newacronym{kl}{KL}{Kullback--Leibler (divergence)}
+\newacronym{js}{JS}{Jensen--Shannon (divergence)}
+\newacronym{vi}{VI}{Variational Inference}
+\newacronym{mcd}{MC Dropout}{Monte Carlo Dropout}
+\newacronym{gp}{GP}{Gaussian Process}
+\newacronym{swag}{SWAG}{Stochastic Weight Averaging-Gaussian}
+\newacronym{msp}{MSP}{Maximum Softmax Probability}
+\newacronym{odin}{ODIN}{Out-of-DIstribution detector for Neural networks}
+\newacronym{vim}{ViM}{Virtual-logit Matching}
+\newacronym{ddu}{DDU}{Deep Deterministic Uncertainty}
+\newacronym{cqr}{CQR}{Conformalized Quantile Regression}
+\newacronym{cnn}{CNN}{Convolutional Neural Network}
+\newacronym{auroc}{AUROC}{Area Under the ROC Curve}
+\newacronym{fpr}{FPR95}{False Positive Rate at 95\% True Positive Rate}
+
+% --- Termes du glossaire ---
+\newglossaryentry{aleatoric}{name=incertitude aléatorique,
+  description={Incertitude irréductible due au bruit intrinsèque des données ;
+  elle ne diminue pas avec davantage de données}}
+
+\newglossaryentry{epistemic}{name=incertitude épistémique,
+  description={Incertitude due au manque de connaissance (données ou modèle) ;
+  elle diminue avec davantage de données}}
+
+\newglossaryentry{calibration}{name=calibration,
+  description={Adéquation entre les probabilités prédites et les fréquences
+  empiriques observées}}
+
+\newglossaryentry{coverage}{name=couverture (coverage),
+  description={Probabilité que l'ensemble de prédiction contienne la vraie
+  étiquette, $\prob(y \in C(\vx)) \ge 1-\alpha$}}
+
+\newglossaryentry{exchangeability}{name=échangeabilité,
+  description={Invariance de la loi jointe par permutation des observations ;
+  hypothèse centrale de la prédiction conforme}}
+
+\newglossaryentry{nonconformity}{name=score de non-conformité,
+  description={Mesure de l'« étrangeté » d'un exemple par rapport à un jeu de
+  calibration, à la base de la prédiction conforme}}
+
+\newglossaryentry{dirichlet}{name=distribution de Dirichlet,
+  description={Loi a priori conjuguée de la loi catégorielle, support sur le
+  simplexe de probabilité ; cœur de l'EDL}}
+
+\newglossaryentry{vacuity}{name=vacuité,
+  description={Masse d'incertitude $u=K/\alpha_0$ d'une opinion en logique
+  subjective : absence d'évidence}}

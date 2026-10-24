@@ -1,0 +1,43 @@
+% =====================================================================
+% CHAPITRE 6 — Multimodalité et conflit de modalités
+% État        : [À VENIR — CONTRIBUTION NOUVELLE 3 / "le point de rupture"]
+% Source      : Article 8 (visé)
+% Répond à    : Q4
+% Données     : MIMIC-IV-ECG + MIMIC-IV-Note (même accréditation que chap. 5)
+% Littérature : logique subjective, conflit de Dempster-Shafer
+%               (déjà cartographiés dans l'Article 1)
+% ⚠ RISQUE     : chapitre le plus ambitieux, placé en dernier.
+%                Si le calendrier dérape, c'est celui qui saute —
+%                la thèse reste défendable sur les chap. 4 et 5 seuls.
+% =====================================================================
+\chapter{Multimodalité et conflit de modalités}
+\chaptermark{Multimodalité et conflit}
+\label{chap:conflit}
+
+\section{Motivation : deux sources qui se contredisent}
+% ECG oriente vers une classe, le compte rendu vers une autre.
+% Ni épistémique (pas de manque de données) ni aléatoire (pas de bruit).
+% LIEN OBJECTIF DÉCLARÉ : le contexte clinique d'un patient comorbide est
+% précisément ce que porte le compte rendu — la configuration multimodale est
+% celle où l'objectif de la thèse et son cas limite se rejoignent (cf. §1.5, V6).
+
+\section{Architecture multimodale}
+% CNN 1D (ECG) + Transformer (texte), fusion par attention croisée,
+% sortie évidentielle commune
+
+\section{Le conflit comme troisième composante}
+% CONTRIBUTION : caractérisation formelle, distincte des deux premières
+
+\begin{definition}[Incertitude de conflit inter-modalités]
+\label{def:conflit}
+% À FORMALISER — lien avec les mesures de conflit de la logique subjective
+\end{definition}
+
+\section{Mise à l'épreuve du critère du chapitre 4}
+% PRÉDICTION FALSIFIABLE : l'incertitude épistémique doit baisser
+% lorsque le contexte clinique est apporté. Testable, donc réfutable.
+
+\section{Couverture conforme multi-sources}
+% que garantir quand les modalités divergent ?
+
+\section{Résultats sur MIMIC-IV}

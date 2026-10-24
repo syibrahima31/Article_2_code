@@ -1,0 +1,583 @@
+%Use one of the two documentclass lines depending on aspect ratio needed
+% for 4x3 aspect ratio slides
+%\documentclass{beamer}
+%for 16x9 (modern wide screen) aspect ratio slides
+\documentclass[aspectratio=169]{beamer}
+
+% ---------------------------------------------------------------------------
+% Notes orales : compiler cnria2026_edl_notes.tex (diapositive + notes sur chaque
+% page) ou définir \shownotes avant \input de ce fichier.
+% ---------------------------------------------------------------------------
+\ifdefined\shownotes
+  \setbeameroption{show notes on second screen=bottom}
+\fi
+
+% Oxford Maths theming
+\usetheme{oxfordmaths}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,calc,babel}
+
+% ---------- palette ----------
+\definecolor{Navy}{RGB}{0,33,71}
+\definecolor{Teal}{RGB}{15,124,128}
+\definecolor{Coral}{RGB}{217,83,79}
+\definecolor{Green}{RGB}{46,139,87}
+\definecolor{Gray}{RGB}{169,177,189}
+\definecolor{Mute}{RGB}{94,104,120}
+\definecolor{Pale}{RGB}{244,246,249}
+
+% ---------- graphiques ----------
+\pgfplotsset{
+  every axis/.append style={
+    /pgf/number format/use comma,
+    /pgf/number format/1000 sep={\,},
+    axis line style={Mute!60}, tick style={Mute!60},
+    tick label style={font=\scriptsize, text=Mute},
+    label style={font=\scriptsize, text=Mute},
+    title style={font=\small\bfseries, text=Navy},
+    ymajorgrids, grid style={Mute!18},
+    nodes near coords style={font=\scriptsize, text=black!85},
+    legend style={font=\scriptsize, draw=none, fill=none},
+  },
+}
+
+% ---------- outils ----------
+% Message principal de la diapositive
+\newcommand{\cle}[2][Teal]{%
+  \par\vfill
+  \begin{tikzpicture}
+    \node[fill=#1!12,rounded corners=3pt,text width=\dimexpr\linewidth-12pt\relax,
+          inner sep=6pt,align=left,font=\normalsize\bfseries,text=Navy]
+      {\textcolor{#1}{$\blacktriangleright$}\enspace #2};
+  \end{tikzpicture}\par\vspace{1mm}}
+% Chiffre clé
+\newcommand{\stat}[3]{% couleur, chiffre, légende
+  {\color{#1}\bfseries\LARGE #2}\\[-0.3ex]{\small #3}\par\vspace{2.2mm}}
+% Carte grise
+\newcommand{\carte}[2]{% largeur, contenu
+  \begin{tikzpicture}
+    \node[fill=Pale,rounded corners=4pt,text width=#1,inner sep=7pt,align=left] {#2};
+  \end{tikzpicture}}
+\newcommand{\pastille}[2]{% couleur, texte
+  \tikz[baseline=-0.6ex]\node[circle,fill=#1,text=white,font=\small\bfseries,inner sep=0pt,minimum size=5.5mm]{#2};}
+
+% Set author etc info
+\title[Apprentissage évidentiel multiscalaire] %short version of title for slide footer
+{Apprentissage profond évidentiel multiscalaire} %full title for titlepage
+\subtitle{Quand un modèle doit-il différer sa décision ?}
+\author[I. Sy, N. F. Ngom, C. H. T. Cherif Ndiaye]{Ibrahima Sy \and Ndeye Fatou Ngom \and Cheikh H.\,T.\ Cherif Ndiaye}
+\institute{Laboratoire CRISIN'2D/LTISI, École Polytechnique de Thiès\\Institut Supérieur d'Informatique (ISI), Dakar --- Sénégal}
+\date[CNRIA 2026 · 16 octobre 2026]  %short date for slide footer
+{IEEE CNRIA 2026 \;·\; Article 80 \;·\; 16 octobre 2026} %main date for title page
+
+%% Now for the actual slides %%
+\begin{document}
+
+% ===================================================================== 1
+\begin{frame}[plain]
+  \titlepage
+\note{[≈ 45 s] Bonjour. Je présente un travail mené avec Ndeye Fatou Ngom et Cheikh H. T. Cherif Ndiaye, au laboratoire CRISIN'2D/LTISI de l'École Polytechnique de Thiès.
+
+Titre de l'article : « Multi-Scale Evidential Deep Learning for Uncertainty-Aware ECG Arrhythmia Classification ». La question qui guide l'exposé : quand un modèle ECG doit-il différer sa décision, c'est-à-dire la confier à un expert humain ?
+
+Annonce du ton : ce n'est pas un exposé « nous battons l'état de l'art ». C'est une mesure de fiabilité, résultats positifs et négatifs sur le même plan.
+
+Source : I. Sy, N. F. Ngom, C. H. T. Cherif Ndiaye, IEEE CNRIA 2026, article 80.}
+\end{frame}
+
+% ===================================================================== 2
+\begin{frame}{Un classificateur ECG peut se tromper avec assurance}
+  Sur un signal \textbf{inconnu}, \textbf{ambigu} ou \textbf{dégradé}, un réseau peut produire une prédiction très confiante\,… et fausse.
+  \vspace{4mm}
+
+  \begin{center}
+  \begin{tikzpicture}[
+      box/.style={fill=Pale,rounded corners=4pt,text width=3.6cm,minimum height=2.5cm,align=left,inner sep=7pt},
+      arr/.style={-{Stealth[length=2.6mm]},line width=1.1pt,Gray}]
+    \node[box] (a) {\pastille{Navy}{1}\par\vspace{1.5mm}{\bfseries\color{Navy} Prédire une classe}\par\vspace{1mm}\small N, S, V ou F pour chaque segment de 500 échantillons.};
+    \node[box,right=8mm of a] (b) {\pastille{Teal}{2}\par\vspace{1.5mm}{\bfseries\color{Navy} Évaluer l'incertitude}\par\vspace{1mm}\small Un score $U$ qui dit à quel point la prédiction est étayée.};
+    \node[box,right=8mm of b] (c) {\pastille{Coral}{3}\par\vspace{1.5mm}{\bfseries\color{Navy} Différer vers un expert}\par\vspace{1mm}\small Les cas trop incertains vont au cardiologue.};
+    \draw[arr] (a.east)--(b.west); \draw[arr] (b.east)--(c.west);
+  \end{tikzpicture}
+  \end{center}
+  \cle[Coral]{Quand le modèle doit-il s'abstenir ?}
+\note{[≈ 1 min] La plupart des classificateurs d'arythmies publiés rapportent une accuracy et une prédiction ponctuelle. Ils ne disent pas quand ils ne savent pas.
+
+Un réseau peut être très confiant sur un signal jamais vu, un battement ambigu ou un enregistrement bruité : la probabilité softmax n'est pas conçue pour signaler ce cas.
+
+Un système de triage utile remplit donc trois fonctions : prédire, évaluer l'incertitude, différer les cas incertains vers un cardiologue (prédiction sélective).
+
+Question de l'exposé : quand le modèle doit-il s'abstenir, et comment mesurer qu'il s'abstient au bon moment ?
+
+Références : Hannun et al., Nature Medicine 25(1), 2019 ; Guo et al., ICML 2017 ; Ovadia et al., NeurIPS 2019.}
+\end{frame}
+
+% ===================================================================== 3
+\begin{frame}{Trois axes d'évaluation pour un profil de fiabilité}
+  \vspace{2mm}
+  \begin{center}
+  \begin{tikzpicture}[box/.style={fill=Pale,rounded corners=4pt,text width=3.75cm,minimum height=3.3cm,align=left,inner sep=7pt}]
+    \node[box] (a) {\pastille{Navy}{1}\par\vspace{1.5mm}{\bfseries\color{Navy} Classification}\par\vspace{1.5mm}\small\itshape Le modèle reconnaît-il toutes les classes ?\par\vspace{2mm}\upshape\bfseries\color{Navy} Macro-F1 · balanced accuracy · MCC};
+    \node[box,right=5mm of a] (b) {\pastille{Teal}{2}\par\vspace{1.5mm}{\bfseries\color{Navy} Calibration}\par\vspace{1.5mm}\small\itshape Ses probabilités disent-elles vrai ?\par\vspace{2mm}\upshape\bfseries\color{Teal} ECE · Brier · NLL};
+    \node[box,right=5mm of b] (c) {\pastille{Coral}{3}\par\vspace{1.5mm}{\bfseries\color{Navy} Détection OOD et prédiction sélective}\par\vspace{1.5mm}\small\itshape Reconnaît-il l'inconnu, sait-il s'abstenir ?\par\vspace{2mm}\upshape\bfseries\color{Coral} AUROC · couverture · accuracy conservée};
+  \end{tikzpicture}
+  \end{center}
+  {\small\color{Mute} Tout est rapporté sur 5 graines (42 à 46) et sur leur ensemble.}
+  \cle{Un profil de fiabilité mesuré, pas une démonstration de la supériorité de l'EDL.}
+\note{[≈ 1 min] Trois axes complémentaires.
+
+Classification : pas l'accuracy seule, mais des métriques robustes au déséquilibre (macro-F1, balanced accuracy, MCC), avec intervalles bootstrap à 95 % (1 000 rééchantillonnages).
+
+Calibration : quand le modèle annonce 80 %, a-t-il raison 80 % du temps ? Mesurée par l'ECE, le score de Brier et la NLL.
+
+Incertitude comme signal de décision : détection hors distribution (AUROC) et prédiction sélective (couverture, accuracy des cas conservés).
+
+À dire explicitement : l'étude ne prétend pas démontrer que l'EDL est supérieur à un softmax calibré, à MC Dropout ou à un ensemble softmax ; ces comparaisons contrôlées n'ont pas été faites.
+
+Référence : Guo et al., ICML 2017 (ECE, temperature scaling).}
+\end{frame}
+
+% ===================================================================== 4
+\begin{frame}{Même classe prédite, évidence très différente}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[name=A, ybar, width=4.6cm, height=3.9cm, bar width=7pt, ymin=0, ymax=20, ytick={0,5,...,20},
+            symbolic x coords={N,S,V,F,Q}, xtick=data, title={Entrée A : beaucoup d'évidence}, title style={font=\scriptsize\bfseries},
+            nodes near coords, nodes near coords style={font=\tiny}, enlarge x limits=0.15]
+          \addplot[fill=Teal,draw=none] coordinates {(N,18) (S,0.5) (V,1) (F,0.2) (Q,0.3)};
+        \end{axis}
+        \begin{axis}[at={(A.east)}, anchor=west, xshift=8mm, ybar, width=4.6cm, height=3.9cm, bar width=7pt, ymin=0, ymax=20, ytick={0,5,...,20},
+            symbolic x coords={N,S,V,F,Q}, xtick=data, title={Entrée B : peu d'évidence}, title style={font=\scriptsize\bfseries},
+            nodes near coords, nodes near coords style={font=\tiny}, enlarge x limits=0.15]
+          \addplot[fill=Coral,draw=none] coordinates {(N,2) (S,0.5) (V,1) (F,0.2) (Q,0.3)};
+        \end{axis}
+      \end{tikzpicture}\\[1mm]
+      {\small\color{Teal} A : $S=25,\ \hat p_N=0{,}76,\ U=0{,}20$}\hfill{\small\color{Coral} B : $S=9,\ \hat p_N=0{,}33,\ U=0{,}56$}\\[1mm]
+      {\scriptsize\itshape\color{Mute} Illustration (valeurs fictives) : les deux entrées sont classées N.}\\[1.5mm]
+      {\small\textbf{Évidence} = support accumulé · \textbf{probabilité} = part de l'évidence · \textbf{confiance} = $\max_k \hat p_k$}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \carte{\linewidth}{%
+        \renewcommand{\arraystretch}{1.9}%
+        \begin{tabular}{@{}l@{\quad}p{2.5cm}@{}}
+          $\alpha_k = e_k + 1$ & \small pseudo-compte de départ égal à 1\\
+          $S = \sum_k \alpha_k$ & \small évidence totale\\
+          $\hat p_k = \alpha_k / S$ & \small probabilité moyenne de la classe $k$\\
+          $U = C / S$ & \small incertitude ($C=5$ sorties)\\
+        \end{tabular}}
+    \end{column}
+  \end{columns}
+  \cle{Plus l'évidence totale $S$ augmente, plus l'incertitude $U = C/S$ diminue.}
+\note{[≈ 1 min 15] Trois notions : l'évidence e_k est le support que le réseau accumule pour la classe k (positive, non bornée a priori) ; la probabilité p̂_k est la part de l'évidence attribuée à k ; la confiance est max_k p̂_k.
+
+Les graphiques sont une illustration (valeurs fictives, pas des résultats). Les deux entrées sont classées N. A : évidence totale 20, S = 25, p̂_N = 0,76, U = 5/25 = 0,20. B : 4 unités d'évidence, S = 9, p̂_N = 3/9 ≈ 0,33, U = 5/9 ≈ 0,56. Même décision, support très différent.
+
+α_k = e_k + 1 : chaque classe part d'un pseudo-compte de 1. S est la force de la loi de Dirichlet, p̂_k = α_k/S sa moyenne, U = C/S avec C = 5 sorties. Sans évidence, S = C et U = 1 ; U diminue quand l'évidence augmente.
+
+Pour le public mathématique : les α_k paramètrent une Dirichlet sur le simplexe des probabilités de classes.
+
+Référence : Sensoy, Kaplan, Kandemir, « Evidential Deep Learning to Quantify Classification Uncertainty », NeurIPS 2018.}
+\end{frame}
+
+% ===================================================================== 5
+\begin{frame}{InceptionTime à six blocs, suivi d'une tête évidentielle}
+  \begin{center}
+  \begin{tikzpicture}[node distance=5mm,
+      box/.style={fill=Pale,rounded corners=3pt,minimum height=1.35cm,text width=2.1cm,align=center,font=\small},
+      arr/.style={-{Stealth[length=2.4mm]},line width=1pt,Gray}]
+    \node[box] (x) {\textbf{Segment ECG}\\500 éch.\\360\,Hz};
+    \node[box,right=of x] (b) {\textbf{6 blocs InceptionTime}\\noyaux 10/20/40};
+    \node[box,right=of b] (h) {\textbf{Représentation}\\$\mathbf h\in\mathbb R^{512}$};
+    \node[box,right=of h] (e) {\textbf{Tête EDL}\\Softplus $\to$\\$\alpha_k=e_k+1$};
+    \node[box,right=of e,fill=Teal,text=white] (o) {\textbf{Sortie}\\classe prédite\\+ incertitude $U$};
+    \draw[arr](x)--(b); \draw[arr](b)--(h); \draw[arr](h)--(e); \draw[arr](e)--(o);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-1mm}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[xbar, width=7.4cm, height=3.6cm, bar width=7pt, xmin=0, xmax=780, y dir=reverse,
+            ytick={1,2,3,4}, yticklabels={Noyau 10,Noyau 20,Noyau 40,Champ réceptif (6 blocs)},
+            title={Échelles temporelles (ms, à 360\,Hz)}, title style={font=\scriptsize\bfseries},
+            xmajorgrids, ymajorgrids=false, nodes near coords, nodes near coords align={horizontal},
+            y tick label style={font=\scriptsize,text=black!85}, enlarge y limits=0.2]
+          \addplot[fill=Teal,draw=none,bar shift=0pt] coordinates {(27.8,1) (55.6,2) (111.1,3)};
+          \addplot[fill=Navy,draw=none,bar shift=0pt] coordinates {(653,4)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \carte{\linewidth}{{\bfseries\color{Navy} Champ réceptif effectif}\\[1mm]
+        $1 + 6\times(40-1) = 235$ échantillons\\[0.5mm]
+        {\color{Teal}$235 / 360\,\mathrm{Hz} \approx 653\,\mathrm{ms}$}\\[1mm]
+        \small $\approx$ un cycle cardiaque. Les noyaux fixent les échelles les plus fines, pas les ondes P, QRS, T une à une.}
+    \end{column}
+  \end{columns}
+  \cle{Résolution fine grâce aux trois noyaux, contexte d'un battement entier grâce à l'empilement.}
+\note{[≈ 1 min 15] Entrée : segment de 500 échantillons à 360 Hz (≈ 1,4 s), normalisé en z-score. Backbone : six blocs InceptionTime ; chaque bloc applique en parallèle des convolutions de noyaux 10, 20 et 40, soit 27,8, 55,6 et 111,1 ms. Un pooling global moyen donne h de dimension 512. Tête EDL : e_k = Softplus(w_kᵀh + b_k), puis α_k = e_k + 1. Sortie : classe prédite et incertitude U.
+
+Nuance : les noyaux fixent les échelles les plus fines, sans correspondance une à une avec les ondes P, QRS, T. En empilant six blocs, le champ réceptif effectif vaut 1 + 6 × (40 − 1) = 235 échantillons, ≈ 653 ms, un cycle cardiaque complet. Le multi-échelle apporte de la résolution aux échelles courtes, pas de la localité.
+
+Le plafond d'évidence de 20 (stabilité numérique) revient diapositive 9.
+
+Référence : Ismail Fawaz et al., « InceptionTime: Finding AlexNet for Time Series Classification », Data Mining and Knowledge Discovery 34(6), 2020.}
+\end{frame}
+
+% ===================================================================== 6
+\begin{frame}{Séparation par patient, classe Q réservée à la sonde OOD}
+  \begin{columns}[T]
+    \begin{column}{0.60\textwidth}
+      \small
+      \begin{tabular}{@{}lrrrrrr@{}}
+        \toprule
+        Partition & Enr. & N & S & V & F & Q\\
+        \midrule
+        Entraînement & 29 & 63\,183 & 2\,343 & 5\,419 & 789 & 0\\
+        Validation & 7 & 11\,638 & 152 & 1\,365 & 10 & 0\\
+        \textbf{Test} & 12 & 15\,738 & 285 & 449 & \textcolor{Coral}{\textbf{3}} & 0\\
+        \textcolor{Coral}{\textbf{Sonde OOD}} & 22 & 0 & 0 & 0 & 0 & \textcolor{Coral}{\textbf{8\,169}}\\
+        \bottomrule
+      \end{tabular}\\[4mm]
+      \carte{0.93\linewidth}{\pastille{Coral}{!}\enspace{\bfseries\color{Navy} Enregistrements 201 et 202 : un seul patient}\\[1mm]
+        \small Vérifié sur les en-têtes ; ils restent ensemble dans le test.\\
+        Base : MIT-BIH Arrhythmia Database, 48 enregistrements, 360\,Hz.}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \stat{Navy}{16\,475}{segments de test (N, S, V, F)}
+      \stat{Coral}{8\,169}{segments Q, jamais vus à l'apprentissage}
+      \stat{Mute}{3}{segments F en test : aucune conclusion possible}
+    \end{column}
+  \end{columns}
+  \cle{Aucun patient partagé entre entraînement et test ; Q totalement exclue de l'apprentissage.}
+\note{[≈ 1 min] MIT-BIH Arrhythmia Database, 48 enregistrements à 360 Hz, classes AAMI N, S, V, F, Q.
+
+Découpage par patient : aucun patient à la fois en entraînement et en test. Vérifié sur les en-têtes : 201 et 202 sont le même patient, gardés ensemble dans le test.
+
+N, S, V, F sont apprises. Q est totalement exclue de l'apprentissage et sert de sonde hors distribution : 8 169 segments, à 98,2 % issus des enregistrements 102, 104, 107 et 217. Test in-distribution : 16 475 segments.
+
+Limites à annoncer : F n'a que 3 segments de test ; ce découpage n'est pas DS1/DS2 (de Chazal), donc nos chiffres ne se comparent pas directement aux accuracies publiées.
+
+Entraînement : 5 graines (42 à 46), jusqu'à 100 époques, Adam, sélection sur le macro-F1 de validation.
+
+Références : Moody & Mark, IEEE EMB Magazine 20(3), 2001 ; Goldberger et al., Circulation 101(23), 2000 ; de Chazal et al., IEEE TBME 51(7), 2004.}
+\end{frame}
+
+% ===================================================================== 7
+\begin{frame}{Pourquoi l'accuracy ne suffit pas}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[ybar, width=4.6cm, height=5.2cm, bar width=16pt, ymin=0, ymax=100,
+            xtick={1,2}, xticklabels={Toujours N,Ensemble EDL}, xmin=0.4, xmax=2.6,
+            title={Accuracy (\%)}, nodes near coords, x tick label style={font=\scriptsize,text=black!85},
+            nodes near coords style={/pgf/number format/.cd,fixed,fixed zerofill,precision=2,use comma}]
+          \addplot[fill=Gray,draw=none,bar shift=0pt] coordinates {(1,95.53)};
+          \addplot[fill=Teal,draw=none,bar shift=0pt] coordinates {(2,96.85)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.17\textwidth}
+      \vspace{6mm}
+      \stat{Coral}{+1,32}{point d'écart seulement}
+      \small La classe N représente $\approx 95{,}5\,\%$ du test.
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[ybar, width=7.6cm, height=5.2cm, bar width=11pt, ymin=0, ymax=80,
+            xtick={1,2,3}, xticklabels={Macro-F1 (\%),Balanced acc. (\%),MCC ($\times 100$)}, enlarge x limits=0.22,
+            title={Métriques robustes au déséquilibre}, nodes near coords, x tick label style={font=\scriptsize,text=black!85},
+            nodes near coords style={font=\tiny,/pgf/number format/.cd,fixed,precision=1,use comma},
+            legend pos=north west, legend cell align=left]
+          \addplot[fill=Gray,draw=none] coordinates {(1,24.43) (2,25.00) (3,0)};
+          \addplot[fill=Teal,draw=none] coordinates {(1,53.72) (2,53.70) (3,63.5)};
+          \legend{Toujours N, Ensemble EDL}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \cle[Coral]{Un classificateur constant atteint déjà 95,53\,\% : il faut des métriques équilibrées.}
+\note{[≈ 1 min] La classe N représente 95,5 % du test. Un classificateur qui répond toujours N atteint 95,53 % d'accuracy. Notre ensemble : 96,85 %, soit 1,32 point. Axe à partir de 0 : les deux barres sont presque identiques.
+
+Les métriques robustes séparent nettement les deux : macro-F1 24,43 % contre 53,72 % ; balanced accuracy 25,00 % contre 53,70 % ; MCC 0,000 contre 0,635 (× 100 sur le graphique). Le macro-F1 est calculé ici sur N, S, V, F, donc il inclut F, dont le F1 est nul.
+
+L'accuracy est rapportée pour la continuité avec la littérature, mais ce sont la balanced accuracy, le MCC et le macro-F1, avec leurs intervalles bootstrap à 95 %, qui mesurent une performance équilibrée.
+
+Source : article, tableau des résultats principaux (lignes « Trivial all-N » et « Ensemble »).}
+\end{frame}
+
+% ===================================================================== 8
+\begin{frame}{N bien reconnue, S faible, F non évaluable}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[ybar, width=7.2cm, height=5.4cm, bar width=20pt, ymin=0, ymax=1.1, ytick={0,0.2,...,1},
+            symbolic x coords={N,S,V}, xtick=data, enlarge x limits=0.3,
+            title={F1 par classe --- ensemble de 5 membres}, nodes near coords, x tick label style={font=\small,text=black!85},
+            nodes near coords style={/pgf/number format/.cd,fixed,fixed zerofill,precision=3,use comma},
+            yticklabel style={/pgf/number format/.cd,fixed,precision=1,use comma}]
+          \addplot[fill=Teal,draw=none,bar shift=0pt] coordinates {(N,0.986)};
+          \addplot[fill=Coral,draw=none,bar shift=0pt] coordinates {(S,0.444)};
+          \addplot[fill=Navy,draw=none,bar shift=0pt] coordinates {(V,0.719)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \vspace{3mm}
+      \stat{Teal}{71,63\,\%}{macro-F1 de l'ensemble sur N, S, V}
+      \stat{Navy}{$\pm$\,5,98 pts}{écart-type du macro-F1 entre les 5 graines\\(accuracy de 91,02 à 97,31\,\%)}
+      \stat{Coral}{F : 3 segments}{en test, jamais prédits : F1 $=0$, aucune conclusion fiable}
+    \end{column}
+  \end{columns}
+  \cle{Aucune différence inférieure à $\approx 6$ points de macro-F1 n'est interprétable ici.}
+\note{[≈ 1 min] F1 de l'ensemble : N 0,986 ; S 0,444 ; V 0,719. Macro-F1 restreint aux classes évaluables N, S, V : 71,63 %.
+
+V, les extrasystoles ventriculaires, est la classe la plus critique ici, mais son F1 varie de 0,637 ± 0,156 entre membres : le gain de l'ensemble sur V reste dans la variation entre graines. S reste faible (0,336 ± 0,100 entre membres).
+
+Variabilité entre graines : écart-type de 5,98 points de macro-F1, accuracy de 91,02 à 97,31 %. Les graines 43 et 46 tombent sous le classificateur toujours-N. Aucune différence inférieure à environ 6 points de macro-F1 n'est donc interprétable avec ce protocole, ce qui couvre la plupart des écarts rapportés dans cette littérature.
+
+Classe F : 3 segments de test, jamais prédits ; F1 identiquement nul.
+
+Source : article, tableau des résultats principaux et tableau par classe.}
+\end{frame}
+
+% ===================================================================== 9
+\begin{frame}{Calibration : le plafond d'évidence borne la confiance à 0,84}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[width=7.3cm, height=5.3cm, xmin=0.25, xmax=0.9, ymin=0, ymax=1.02,
+            xtick={0.3,0.4,...,0.9}, ytick={0,0.2,...,1},
+            xlabel={confiance}, ylabel={accuracy observée}, title={Diagramme de fiabilité --- ensemble, sortie brute},
+            xticklabel style={/pgf/number format/.cd,fixed,precision=1,use comma},
+            yticklabel style={/pgf/number format/.cd,fixed,precision=1,use comma},
+            legend pos=north west, legend cell align=left]
+          \addplot[ybar, bar width=0.052, fill=Teal!85, draw=none] coordinates {
+            (0.300,0.355) (0.367,0.500) (0.433,0.604) (0.500,0.660) (0.567,0.791)
+            (0.633,0.918) (0.700,0.961) (0.767,0.987) (0.833,0.996)};
+          \addplot[Coral, line width=1.3pt, mark=*, mark size=1.6pt] coordinates {
+            (0.308,0.308) (0.375,0.375) (0.434,0.434) (0.499,0.499) (0.566,0.566)
+            (0.636,0.636) (0.704,0.704) (0.767,0.767) (0.837,0.837)};
+          \draw[Coral, dashed, line width=0.9pt] (axis cs:0.84,0) -- (axis cs:0.84,1.02);
+          \legend{Accuracy observée, Calibration parfaite}
+        \end{axis}
+      \end{tikzpicture}\\
+      {\scriptsize\itshape\color{Mute} Barres au-dessus de la ligne = sous-confiance. Tirets : plafond 0,84.}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \carte{\linewidth}{{\bfseries\color{Navy} Avec $e_{\max}=20$ et $C=5$ :}
+        \[ \max_k \hat p_k = \frac{e_{\max}+1}{e_{\max}+C} = \frac{21}{25} = 0{,}84 \]
+        \[ \min U = \frac{C}{e_{\max}+C} = \frac{5}{25} = 0{,}20 \]}\\[2mm]
+      \begin{tabular}{@{}c@{\hspace{4mm}}c@{\hspace{4mm}}c@{}}
+        {\color{Coral}\bfseries\Large 75,4\,\%} & {\color{Teal}\bfseries\large 0,175 $\to$ 0,025} & {\color{Navy}\bfseries\Large 0,39\,\%}\\
+        \small au plafond & \small ECE, $T^\star = 0{,}061$ & \small argmax modifiés
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \cle{La sous-confiance vient du plafond, pas de la représentation : un seul scalaire la corrige.}
+\note{[≈ 1 min 30] Diagramme de fiabilité de l'ensemble, sortie brute. Barres : accuracy observée par intervalle de confiance ; ligne corail : la diagonale, c'est-à-dire la calibration parfaite (placée à la confiance moyenne de chaque intervalle). Toutes les barres sont au-dessus : le modèle est sous-confiant. Aucune confiance ne dépasse 0,84. Intervalles de moins de 30 segments omis ; données : outputs/paper2_reviewer_patient/reliability_ensemble.csv.
+
+Cause analytique : avec un plafond d'évidence e_max = 20 et C = 5, la confiance maximale atteignable est (e_max + 1)/(e_max + C) = 21/25 = 0,84, atteinte quand toute l'évidence va à une seule classe ; symétriquement, U ≥ C/(e_max + C) = 0,20. Observé : maximum exactement 0,840, et 75,4 % des segments de test collés au plafond. Confiance moyenne 0,794 pour une accuracy de 0,969 : l'écart de 0,175 est l'ECE.
+
+Vérification : un scalaire T ajusté sur la validation, α' = 1 + (α − 1)/T, poids inchangés. Avec T* = 0,061, ECE 0,175 → 0,025 (Brier 0,087 → 0,051 ; NLL 0,272 → 0,114), et seulement 0,39 % des décisions argmax changent (accuracy 96,85 → 96,82).
+
+Le biais va dans le sens prudent : un modèle sous-confiant diffère trop, il ne s'engage pas à tort.
+
+Référence : Guo et al., ICML 2017 (temperature scaling).}
+\end{frame}
+
+% ===================================================================== 10
+\begin{frame}{L'incertitude de l'ensemble guide le report des cas douteux}
+  \begin{columns}[T]
+    \begin{column}{0.60\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[xbar, width=7.6cm, height=5.0cm, bar width=8pt, xmin=0.5, xmax=1.0,
+            y dir=reverse, ytick={1,2,3,4,5},
+            yticklabels={{Membre unique, $U=C/S$},{Membre unique, $1-\max\hat p$},{Membre unique, entropie},{Ensemble $\times5$, $\bar U$},{Ensemble $\times5$, $\bar U$ (MLII)}},
+            xmajorgrids, ymajorgrids=false, enlarge y limits=0.13,
+            title={AUROC OOD (classe Q) --- axe à partir de 0,5 = hasard},
+            y tick label style={font=\scriptsize,text=black!85},
+            xticklabel style={/pgf/number format/.cd,fixed,precision=1,use comma},
+            nodes near coords, nodes near coords align={horizontal},
+            nodes near coords style={/pgf/number format/.cd,fixed,fixed zerofill,precision=3,use comma}]
+          \addplot[fill=Coral,draw=none,bar shift=0pt] coordinates {(0.721,1)};
+          \addplot[fill=Gray,draw=none,bar shift=0pt] coordinates {(0.738,2) (0.739,3)};
+          \addplot[fill=Teal,draw=none,bar shift=0pt] coordinates {(0.822,4)};
+          \addplot[fill=Green,draw=none,bar shift=0pt] coordinates {(0.908,5)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \carte{\linewidth}{{\bfseries\color{Navy} Seuil : 90\textsuperscript{e} percentile de $U$ en validation}\par\vspace{2mm}
+        \stat{Navy}{86,1\,\%}{des cas connus conservés}
+        \stat{Teal}{99,30\,\%}{d'accuracy sur les cas conservés}
+        \stat{Green}{62,4\,\%}{des cas Q différés vers l'expert}}
+    \end{column}
+  \end{columns}
+  \cle[Coral]{Résultat négatif : sur un membre unique, entropie (0,739) et $1-\max\hat p$ (0,738) dépassent $U$ (0,721).}
+\note{[≈ 1 min 30] Détection hors distribution : le score d'incertitude classe-t-il les segments Q au-dessus des segments connus ? AUROC 0,5 = hasard, 1 = parfait ; l'axe commence à 0,5.
+
+Membre unique, U = C/S : 0,721. Ensemble de cinq, Ū = C/S̄ : 0,822. Ensemble restreint aux enregistrements en dérivation MLII : 0,908. Pourquoi MLII ? La moitié des Q viennent de 102 et 104, en voie V5 ; on pouvait craindre de détecter la dérivation plutôt que la nouveauté. Or restreindre à MLII augmente l'écart : 102 et 104 fournissent aussi des segments in-distribution, le changement de dérivation fait monter U des deux côtés et s'annule dans la différence.
+
+Prédiction sélective : seuil au 90e percentile de U en validation, appliqué tel quel. 86,1 % des cas connus conservés, à 99,30 % d'accuracy ; 62,4 % des Q différés. (80e percentile : 76,5 % conservés à 99,52 %, 75,3 % de Q différés.)
+
+Résultat négatif, à dire clairement : sur un membre unique, la seule configuration à une passe, l'entropie (0,739) et 1 − max p̂ (0,738) dépassent U (0,721), sur le même réseau, sans réentraînement. Aucun argument d'efficacité ; l'apport de U n'apparaît que dans l'ensemble, qui coûte cinq passes.
+
+Références : Hendrycks & Gimpel, ICLR 2017 ; Lakshminarayanan et al., NeurIPS 2017.}
+\end{frame}
+
+% ===================================================================== 11
+\begin{frame}{Ce que l'étude établit, et ce qu'elle n'établit pas}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{tikzpicture}
+        \node[fill=Green!10,rounded corners=4pt,text width=\dimexpr\linewidth-14pt\relax,inner sep=7pt,align=left] {%
+          {\bfseries\color{Green} Ce que l'étude établit}\par\vspace{1.5mm}\small
+          \textcolor{Green}{$\checkmark$}\enspace Forte variabilité entre graines ($\pm$\,5,98 pts)\par\vspace{1mm}
+          \textcolor{Green}{$\checkmark$}\enspace Effet analytique du plafond sur la calibration\par\vspace{1mm}
+          \textcolor{Green}{$\checkmark$}\enspace Utilité du signal de report pour l'ensemble\par\vspace{1mm}
+          \textcolor{Green}{$\checkmark$}\enspace Influence de la dérivation ECG sur l'évaluation OOD};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{tikzpicture}
+        \node[fill=Coral!10,rounded corners=4pt,text width=\dimexpr\linewidth-14pt\relax,inner sep=7pt,align=left] {%
+          {\bfseries\color{Coral} Ce que l'étude n'établit pas}\par\vspace{1.5mm}\small
+          \textcolor{Coral}{$\times$}\enspace Supériorité face à un softmax calibré\par\vspace{1mm}
+          \textcolor{Coral}{$\times$}\enspace Performance fiable sur la classe F\par\vspace{1mm}
+          \textcolor{Coral}{$\times$}\enspace Généralisation à des cohortes externes\par\vspace{1mm}
+          \textcolor{Coral}{$\times$}\enspace Avantage clinique ou matériel en déploiement};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vspace{3mm}
+  {\bfseries\color{Navy} Prochaine expérience --- même partition par patient :}\\[1.5mm]
+  \begin{tikzpicture}[c/.style={fill=Navy!10,rounded corners=3pt,text width=3.75cm,align=center,inner sep=5pt,font=\small\bfseries,text=Navy}]
+    \node[c] (a) {Softmax + calibration par température};
+    \node[c,right=4mm of a] (b) {MC Dropout\\[0.3ex]\mbox{}};
+    \node[c,right=4mm of b] (d) {Ensemble softmax\\[0.3ex]\mbox{}};
+  \end{tikzpicture}
+  \cle{Une mesure documentée de la fiabilité, pas une preuve de supériorité.}
+\note{[≈ 1 min] Ce que l'étude établit, sous un protocole documenté et séparé par patient : (1) forte variabilité entre graines, ± 5,98 points de macro-F1, qui borne ce que le protocole peut résoudre ; (2) effet analytique du plafond d'évidence sur la calibration, borne exacte 0,84 ; (3) utilité du signal de report pour l'ensemble, AUROC 0,822 ; (4) influence de la dérivation ECG sur l'évaluation OOD, 0,822 contre 0,908 en MLII.
+
+Ce qu'elle n'établit pas : supériorité face à un softmax calibré ; performance fiable sur F ; généralisation à des cohortes externes (PTB-XL) ; avantage clinique ou matériel en déploiement (latence et mémoire non mesurées). Seuls deux composants sont isolés expérimentalement : le plafond d'évidence et l'ensemble.
+
+Prochaine expérience : comparaison contrôlée sur la même partition avec softmax calibré par température, MC Dropout et ensemble softmax. Les configurations sont prêtes (configs/paper2_softmax_ctrl.yaml, configs/paper2_mcdropout.yaml) ; aucune revendication actuelle n'en dépend.
+
+Références : Gal & Ghahramani, ICML 2016 ; Lakshminarayanan et al., NeurIPS 2017 ; Guo et al., ICML 2017.}
+\end{frame}
+
+% ===================================================================== 12
+\begin{frame}{Trois messages à retenir}
+  \vspace{2mm}
+  \begin{tikzpicture}[r/.style={text width=10.8cm,align=left,anchor=west}]
+    \node at (0,0) {\pastille{Teal}{1}}; \node[r] at (0.45,0) {{\bfseries\large\color{Navy} L'accuracy masque le déséquilibre des classes.}\\{\small\color{Mute} 96,85\,\% contre 95,53\,\% pour « toujours N ».}};
+    \node at (0,-1.45) {\pastille{Teal}{2}}; \node[r] at (0.45,-1.45) {{\bfseries\large\color{Navy} La calibration doit être mesurée ; elle dépend fortement du plafond d'évidence.}\\{\small\color{Mute} ECE 0,175 $\to$ 0,025 avec un seul scalaire.}};
+    \node at (0,-2.9) {\pastille{Teal}{3}}; \node[r] at (0.45,-2.9) {{\bfseries\large\color{Navy} L'incertitude EDL est surtout utile dans la configuration en ensemble.}\\{\small\color{Mute} AUROC 0,822 ; sur un membre unique, le softmax fait aussi bien.}};
+  \end{tikzpicture}
+  \cle[Navy]{\itshape Un profil de fiabilité mesuré, avec ses résultats négatifs.}
+  \centerline{\small\color{Mute} Merci \;·\; ibsy@groupeisi.com}
+\note{[≈ 1 min] Un : l'accuracy masque le déséquilibre des classes, 96,85 % contre 95,53 % pour un classificateur constant ; il faut macro-F1, balanced accuracy, MCC et la variance entre graines.
+
+Deux : la calibration doit être mesurée, pas supposée ; ici elle dépend fortement du plafond d'évidence (confiance ≤ 0,84). Un scalaire ramène l'ECE de 0,175 à 0,025.
+
+Trois : l'incertitude EDL est surtout utile en ensemble (AUROC 0,822 ; 0,908 en MLII). Sur un membre unique, les scores softmax font au moins aussi bien.
+
+Phrase de fin : « Un profil de fiabilité mesuré, avec ses résultats négatifs. Merci. »
+
+Pour les questions : annexe A, fonction de perte ; annexe B, décomposition de l'incertitude.}
+\end{frame}
+
+% ===================================================================== ANNEXES
+\appendix
+
+\begin{frame}{Annexe A --- Fonction de perte EDL}
+  \begin{columns}[T]
+    \begin{column}{0.60\textwidth}
+      \small
+      \[ e_k = \mathrm{Softplus}(\mathbf w_k^\top \mathbf h + b_k),\qquad \alpha_k = e_k + 1,\qquad S = \textstyle\sum_k \alpha_k \]
+      \[ \mathcal L_{\mathrm{EDL}}(\tau) = \mathcal L_{\mathrm{fit}} + \lambda(\tau)\,\mathcal L_{\mathrm{KL}} \]
+      \[ \mathcal L_{\mathrm{fit}} = \frac1N\sum_{i=1}^{N}\sum_{k=1}^{C}\Big[\underbrace{(y_{ik}-\hat p_{ik})^2}_{\text{\color{Teal}erreur quadratique}} + \underbrace{\frac{\hat p_{ik}(1-\hat p_{ik})}{S_i+1}}_{\text{\color{Coral}variance prédictive}}\Big] \]
+      \[ \lambda(\tau) = \min\!\Big(\lambda_{\max},\ \lambda_{\max}\frac{\tau}{\tau_{\mathrm{warm}}}\Big),\quad \lambda_{\max}=0{,}05,\ \tau_{\mathrm{warm}}=10 \]
+      La variance prédictive baisse quand l'évidence $S$ augmente.
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[width=5.6cm, height=4.6cm, xmin=0, xmax=20, ymin=0, ymax=0.06,
+            xlabel={époque $\tau$}, ylabel={$\lambda(\tau)$}, title={Poids du terme KL},
+            yticklabel style={/pgf/number format/.cd,fixed,fixed zerofill,precision=2,use comma}, scaled y ticks=false]
+          \addplot[Teal, line width=1.6pt, domain=0:20, samples=41] {min(0.05, 0.05*x/10)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \cle{Le réseau apprend d'abord les classes ; le terme KL limite ensuite l'évidence injustifiée.}
+\note{[Questions uniquement] Tête : e_k = Softplus(w_kᵀh + b_k), α_k = e_k + 1, S = Σ_k α_k.
+
+Perte : L_EDL(τ) = L_fit + λ(τ) L_KL, τ indice d'époque. L_fit = (1/N) Σ_i Σ_k [ (y_ik − p̂_ik)² + p̂_ik(1 − p̂_ik)/(S_i + 1) ] : erreur quadratique entre l'étiquette one-hot et la moyenne de la Dirichlet, plus la variance prédictive de la Dirichlet, qui diminue quand S augmente et pousse à accumuler de l'évidence là où le modèle a raison.
+
+Terme KL : L_KL = (1/N) Σ_i KL[Dir(α̃_i) ‖ Dir(1)], avec α̃_ik = y_ik + (1 − y_ik) α_ik : on retire l'évidence de la bonne classe et on pousse le reste vers la Dirichlet uniforme, ce qui pénalise l'évidence sur les mauvaises classes.
+
+Calendrier : λ(τ) = min(λ_max, λ_max τ/τ_warm), λ_max = 0,05, τ_warm = 10 (courbe tracée à partir de la formule). Le réseau apprend d'abord à discriminer avec L_fit seul ; la régularisation limite ensuite progressivement l'évidence injustifiée.
+
+Autres réglages : plafond d'évidence 20, lissage des étiquettes ε = 0,05, WeightedRandomSampler sur le flux d'entraînement.
+
+Référence : Sensoy, Kaplan, Kandemir, NeurIPS 2018.}
+\end{frame}
+
+\begin{frame}{Annexe B --- Décomposition de l'incertitude en trois canaux}
+  \vspace{-1mm}
+  \[ H[\bar p] = \underbrace{\Big[H[\bar p]-\mathbb E_m H[p^{(m)}]\Big]}_{\substack{\text{\color{Navy}épistémique}\\\text{désaccord entre membres}}}
+   + \underbrace{\Big[\mathbb E_m H[p^{(m)}]-\mathbb E_m\mathbb E_\pi H[\pi]\Big]}_{\substack{\text{\color{Teal}distributionnelle}\\\text{manque d'évidence}}}
+   + \underbrace{\mathbb E_m\mathbb E_\pi H[\pi]}_{\substack{\text{\color{Coral}aléatoire}\\\text{ambiguïté intrinsèque}}} \]
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[xbar, width=7.0cm, height=3.6cm, bar width=8pt, xmin=0.5, xmax=0.9,
+            y dir=reverse, ytick={1,2,3}, yticklabels={Épistémique,Distributionnelle,Aléatoire},
+            xmajorgrids, ymajorgrids=false, enlarge y limits=0.25,
+            title={AUROC OOD par canal --- ensemble (axe à partir de 0,5)},
+            y tick label style={font=\scriptsize,text=black!85},
+            xticklabel style={/pgf/number format/.cd,fixed,precision=1,use comma},
+            nodes near coords, nodes near coords align={horizontal},
+            nodes near coords style={/pgf/number format/.cd,fixed,fixed zerofill,precision=3,use comma}]
+          \addplot[fill=Navy,draw=none,bar shift=0pt] coordinates {(0.730,1)};
+          \addplot[fill=Teal,draw=none,bar shift=0pt] coordinates {(0.821,2)};
+          \addplot[fill=Coral,draw=none,bar shift=0pt] coordinates {(0.799,3)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{2mm}
+      \begin{tikzpicture}
+        \node[fill=Coral!10,rounded corners=4pt,text width=\dimexpr\linewidth-14pt\relax,inner sep=7pt,align=left] {%
+          {\bfseries\color{Coral} Membre unique}\par\vspace{1mm}
+          $\bar p = p^{(1)} \;\Rightarrow\;$ terme épistémique $=0$\par\vspace{1mm}
+          \small exactement : sans plusieurs membres, il n'y a pas de désaccord à mesurer.};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \cle{Le signal OOD passe par le canal distributionnel (0,821), pas par le désaccord entre membres.}
+\note{[Questions uniquement] Décomposition exacte de l'entropie prédictive de l'ensemble, avec p^(m) = α^(m)/S^(m) et p̄ = E_m[p^(m)], π ~ Dir(α^(m)).
+
+Épistémique : désaccord entre membres (information mutuelle, positive). Distributionnelle : manque d'évidence, dispersion de la Dirichlet ; c'est ce que U approxime. Aléatoire : ambiguïté intrinsèque, forme close E_π H[π] = ψ(S+1) − Σ_k (α_k/S) ψ(α_k+1). Les trois termes sont positifs.
+
+AUROC OOD (ensemble) : épistémique 0,730 ; distributionnelle 0,821 ; aléatoire 0,799. Le signal OOD passe par la vacuité ; le canal épistémique est le moins informatif.
+
+Membre unique : p̄ = p^(1), donc le terme épistémique vaut exactement zéro.
+
+Nuance : Ū = C/S̄ sur l'ensemble est une statistique de rang, pas l'incertitude d'une Dirichlet ; un mélange de Dirichlet n'est pas une Dirichlet.
+
+Références : Malinin & Gales, NeurIPS 2018 ; Depeweg et al., ICML 2018.}
+\end{frame}
+
+\end{document}

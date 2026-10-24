@@ -17,7 +17,13 @@ def run(config_path: str = "configs/default.yaml") -> None:
 
     device = cfg["device"]
     if device == "cuda" and not torch.cuda.is_available():
-        device = "cpu"
+        # repli vers le GPU Apple quand il est disponible : les baselines
+        # controlees du round 2 CNRIA tournent ainsi en local, sans Colab
+        if torch.backends.mps.is_available():
+            device = "mps"
+        else:
+            device = "cpu"
+    print(f"[device] {device}")
 
     data_cfg = DataConfig(
         input_length=cfg["model"]["input_length"],
@@ -72,6 +78,7 @@ def run(config_path: str = "configs/default.yaml") -> None:
         device=device,
         num_classes=cfg["model"]["num_classes"],
         mc_passes=cfg["experiments"]["mc_passes"],
+        val_mc_passes=cfg["experiments"].get("val_mc_passes", 0),
         ensemble_size=cfg["experiments"]["ensemble_size"],
         output_dir=cfg["experiments"]["output_dir"],
         checkpoint_dir=cfg["experiments"]["checkpoint_dir"],

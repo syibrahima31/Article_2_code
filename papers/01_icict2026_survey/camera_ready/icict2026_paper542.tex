@@ -1,0 +1,891 @@
+%%%%%%%%%%%%%%%%%%%% author.tex %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% sample root file for your "contribution" to a proceedings volume
+%
+% Use this file as a template for your own input.
+%
+%%%%%%%%%%%%%%%% Springer %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\documentclass{svproc}
+%
+% RECOMMENDED %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+
+% to typeset URLs, URIs, and DOIs
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{booktabs} 
+\usepackage{amsmath} 
+\usepackage{float}      % pour [H]
+\usepackage{placeins}   % pour \FloatBarrier
+% \pagestyle{empty}
+\def\UrlFont{\rmfamily}
+
+\begin{document}
+\mainmatter              % start of a contribution
+%
+\title{From Prediction to Confidence: A Survey of AI-Based ECG Uncertainty Quantification Methods}
+%
+\titlerunning{AI-Based ECG Uncertainty Quantification} 
+%
+\author{Ibrahima Sy\inst{1,2} \and
+Ndeye Fatou Ngom\inst{1} \and
+Cheikh H.\,T.\ Cherif Ndiaye\inst{1}}
+%
+\authorrunning{I. Sy et al.}
+%
+\tocauthor{Ibrahima Sy, Ndeye Fatou Ngom, Cheikh H.\,T.\ Cherif Ndiaye}
+%
+\institute{
+École Polytechnique de Thiès, Sénégal, CRISIN’2D/LTISI Laboratory\\
+\and
+Institut Supérieur d’Informatique (ISI), Dakar, Sénégal\\
+\email{ibsy@groupeisi.com}
+}
+
+
+\maketitle              % typeset the title of the contribution
+
+\begin{abstract}
+In recent years, deep learning has significantly improved the accuracy of automated electrocardiogram (ECG) analysis, enabling more effective detection and diagnosis of cardiac diseases. However, many existing AI-based models rely on deterministic predictions and do not explicitly account for predictive uncertainty, which raises important concerns regarding their reliability and clinical deployment. Bayesian Neural Networks (BNNs)  address this limitation by producing probabilistic predictions that capture both model-related and data-induced uncertainty, thereby increasing diagnostic confidence and supporting safer decision-making. This paper reviews uncertainty quantification methods for ECG analysis based on Bayesian Neural Networks (BNNs) and discusses major methodological families, including variational inference, Monte Carlo dropout, and ensemble-based approaches. Their applications to arrhythmia detection, anomaly classification, long-term cardiac monitoring, and wearable or telemedicine platforms are analyzed. Remaining challenges such as computational cost, scalability, and the absence of standardized uncertainty calibration protocols are also discussed, along with emerging directions toward trustworthy AI in cardiology.
+\keywords{electrocardiogram (ECG), trustworthy artificial intelligence, Bayesian Neural Networks (BNNs), uncertainty quantification, heart diseases, Evidential Deep Learning (EDL)}
+\end{abstract}
+
+%
+
+% =========================================================
+% 1. INTRODUCTION GÉNÉRALE
+% =========================================================
+
+\section{Introduction}
+The electrocardiogram (ECG) is  considered to be a fundamental, non-invasive and low-cost tool for detecting cardiac abnormalities. Its widespread use has generated large datasets that are fuelling research into automated ECG analysis and interpretation. Deep learning models, such as convolutional neural networks (CNNs), Recurrent Neural Networks (RNN), Transformers, Auto-encoders are widely used for classification, anomaly detection and synthetic data generation \cite{Farooqui2024,NF1,NF2,NF3}.  Progress in fields like handwriting recognition have enabled ECG pipelines to be developed \cite{kour2014real,kour2014fast}, while Graph Neural Networks (GNNs)\cite{Chen2022}  have been used to model complex risk-factor interactions.  ECG datasets usually combine  signal data with clinical, behavioural, environmental and demographic information  \cite{Strodthoff2021}. When data are unavailable, GAN based synthetic sample generation can enhance models training.Although deep neural networks (DNNs) perform well in automated ECG classification but lack confidence estimation, motivating uncertainty modeling to improve interpretability, reliability, and trustworthiness in clinical AI. By replacing deterministic weights with probability distributions, Bayesian Neural Networks (BNNs)  can quantify both epistemic uncertainty (due to ignorance of model error) and aleatoric uncertainty (due to the noise of intrinsic data). they produce complete predictive distributions as opposed to point estimates, and allows the model to quantify its confidence in each decision. BNNs however require large computation due to frequent sampling of weight distributions. To address these limitations, evidential approaches have been proposed including Evidential Deep Learning (EDL) . These methods substitute a Dirichlet-based belief distribution which captures confidence and uncertainty in a way that does not rely on Bayesian sampling for the standard softmax output. They are based on the subjective logic \cite{Josang2016}, in terms of the degrees of belief, uncertainty and conflict to model it mathematically interpretably.
+
+This review covers not only Bayesian Neural Networks (BNNs), but also the wider range of uncertainty quantification methods used in ECG interpretation, including Bayesian, Dirichlet-based and evidential methods. together, these approaches aim to improve the transparency, robustness and clinical trustworthiness of AI-assisted decision-making. The paper's key contributions include a detailed explanation of why uncertainty quantification is crucial for ECG-based diagnosis and decision support. another contribution is a depth analysis of the latest developments in uncertainty-aware deep learning methods.The paper also provides a description of current weaknesses, open questions and potential roadmaps for further work.
+
+The rest of the paper is organised as follows. Section \ref{sec1} presents the background and timeline of model evolution. section \ref{sec2} discusses Bayesian methodologies for ECG analysis. Section \ref{sec3}  presents in uncertainty-aware deep learning methods. Section \ref{sec5} presents databases, uncertainty  metrics and applications. Section \ref{sec7} discusses the results and section \ref{sec8} concludes the work.
+
+
+\section{Scientific background and motivations}
+\label{sec1}
+\subsection{ECG signal complexity}
+An ECG is a complex biomedical signal that captures the heart’s electrical activity. Each ECG cycle comprises P, QRS, and T waves reflecting atrial and ventricular electrical activity \cite{Farooqui2024,MITBIH2001}, but their morphology varies widely across and within patients due to physiological, clinical, and external factors \cite{PTBXL2020,ECGVIEW2017,CSP2018}.
+there are also  major limitations of signal quality due to baseline wander, noise (50/60 Hz), muscle aberrations (EMG), or distortions caused by movement-induced excitation \cite{LUDB2018,Liu2022ECGSeg}. In addition,   
+disparities in acquisition hardware (sampling rates, amplifiers and filters, calibration procedures, etc.) lead to considerable distribution transitions across datasets \cite{G12ECG2021,Strodthoff2021}.
+The signal morphology and comparative reliability of the signal is influenced by recording duration, number of leads (1, 6 or 12), as well as electrode placement \cite{Strodthoff2021,Jan2022}.
+Consequently, ECG signals are highly non-stationary and noisy and are highly context sensitive. As a result, automated analysis requires models able to learn robust and invariant representations while retaining the clinical reliability \cite{NF1,NF2,NF3,Chen2022}. A second significant challenge is the unequal distribution of ECG datasets, where rare arrhythmias are often underrepresented in ECG datasets, leading to biased models that can confidently misclassify atypical or noisy signals, which has driven growing interest in uncertainty quantification for reliable ECG analysis \cite{PTBXL2020,Strodthoff2021}.
+\begin{figure}
+\centering
+\includegraphics[width=0.85\linewidth]{{images/ECG Interpretation with vs without Bayesian Uncertainty Estimation}.png}
+\caption{ECG interpretation pipeline with and without Bayesian uncertainty estimation.}
+\label{fig:overview-bayes}
+\end{figure}
+
+
+%\begin{figure}[H]
+ %   \centering
+  %  \begin{minipage}{0.98\linewidth}
+   %     \centering
+    %    \includegraphics[width=1.2\linewidth]{images/fig2.png}
+    %\end{minipage}
+   %\caption{ECG in cardiovascular diagnosis:  from acquisition to automated interpretation and clinical decision-making \cite{math11030562}}
+    %\label{fig:ecg-role}
+%\end{figure}
+
+
+\subsection{Types of uncertainty and clinical relevance}
+Uncertainty in medical AI, particularly for ECG interpretation, is treated as clinically significant and categorized into epistemic uncertainty, due to model knowledge limitations, and aleatoric uncertainty, stemming from inherent data variability \cite{DerKiureghian2009,Sensoy2018}. 
+Epistemic uncertainty in ECG analysis arises from limited or unrepresentative training data, especially for rare arrhythmias or atypical signals, and can be mitigated with diverse datasets or probabilistic models like Bayesian Neural Networks (BNNs)  \cite{Gal2016,Strodthoff2021,Gawlikowski2023}. Aleatoric uncertainty reflects irreducible variability from biological noise, motion artifacts, or acquisition conditions, and is modeled by Evidential Deep Learning (EDL) using Dirichlet distributions to capture both confidence and  and the uncertainty level without the need of stochastic sampling \cite{Sensoy2018,Nagahama2023,Josang2016,Li2022}.  Uncertainty quantification is crucial in order to develop trustable artificial intelligence systems for cardiology from the clinical viewpoint. uncertainty-aware models, which apply confidence estimates to ECG predictions, facilitate crucial decisioning such as automatic triaging, out-of-distribution signals detection, and more safe real-time telemonitoring \cite{Gawlikowski2023,Strodthoff2021}. 
+Predictions of low uncertainty can be automatically validated and those of uncertain cases can be informed to clinicians to manage human-in-the-loop that reduces workload and protects patient health \cite{Li2022,Jahmunah2023}. Epistemic uncertainty is especially useful for detecting signals that deviate considerably from the training distribution, e.g., ECG measurements generated by new wearables or groups that are underrepresented in existing practice \cite{Gawlikowski2023,Strodthoff2021}. Amid increasing usage of consumer and medical wearables ranging from KardiaMobile, QardioCore, ZioPatch, and Apple Watch, uncertainty-aware models are needed to filter non-validated alarms, to suppress false positives and help prevent alarm fatigue in vast monitoring systems \cite{KardiaMobile2018,QardioCore2017,ZioPatch2013,AppleHeartStudy2019}. In general, quantification of uncertainty is a practical prerequisite beyond theoretical constructs, if we are to ensure safe integration of AI in clinical cardiology. By clarifying the confidence concerning prediction ability, it fosters transparency, adds to clinician confidence and guarantees alignment of AI-supported ECG analysis with existing laws and guidelines \cite{Gawlikowski2023,Strodthoff2021}.
+
+\subsection{Timeline of Model Evolution}
+
+AI-based ECG interpretation progresses in accordance with major advancements in machine learning. Previous work used handcrafted features and classical classifiers, followed by deep learning architectures enabling end-to-end learning from raw ECG signals. Indeed, as deterministic systems prove less appropriate in practical safety-critical clinical settings, models have arisen in recent years, specifically involving uncertainty-aware technologies such as Bayesian and evidential models. Figure~\ref{fig:timeline} and Table~\ref{tab:timeline} illustrate these important methodological transitions.
+
+\begin{figure}
+\centering
+\includegraphics[width=0.85\linewidth]{images/timeline.png}
+\caption{Timeline of AI--ECG model evolution, from classical machine learning to Bayesian and evidential paradigms.}
+\label{fig:timeline}
+\end{figure}
+
+\begin{table}
+\caption{Summary of key stages in the evolution of AI--ECG modeling.}
+\label{tab:timeline}
+\centering
+\begin{tabular}{p{1.3cm}p{4.6cm}p{5.5cm}}
+\hline
+\textbf{Period} & \textbf{Main Models} & \textbf{Key Characteristics} \\
+\hline
+Pre--2010 
+& SVM, Random Forests 
+& Manual feature engineering; hybrid pipelines inspired by other domains \cite{kour2014real,kour2014fast} \\
+2010--2015 
+& CNNs, RNNs 
+& Hierarchical learning from raw signals; improved inter-patient generalization \cite{CSP2018,MITBIH2001} \\
+2016--2020 
+& End-to-end Deep Learning 
+& SOTA performance; early clinical integration \cite{PTBXL2020,PhysioNet2017} \\
+2020--2025 
+& XAI, UQ, BNNs, EDL 
+& Explicit uncertainty (MC-dropout, VI, Dirichlet); wearable deployments \cite{Gal2016,Sensoy2018,Nagahama2023,Gawlikowski2023} \\
+Future 
+& Lightweight BNNs, Multimodal AI 
+& Clinical integration, auditability, regulatory-ready validation \cite{Nagahama2023,Strodthoff2021} \\
+\hline
+\end{tabular}
+\end{table}
+
+% =========================================================
+% 4. APPROCHES BAYÉSIENNES APPLIQUÉES À L’ECG
+% =========================================================
+\section{Probabilistic and Bayesian Models for ECG Analysis}
+\label{sec2}
+Conventional neural networks compute a \textit{point prediction} $p(y|x, w^*)$, $w^*$ is the fixed set of weighted optimizers after training. The underlying assumptions of this formulation are given that the model parameters are known with certainty, but this is an assumption that is not as generalizable to medicine (where data is scarce, distributions are shifted and patient variability to an absurd degree). Bayesian Neural Networks (BNNs) treat the weights as random variables deriving on a posterior distribution $p(w|\mathcal{D})$ with training data $\mathcal{D}$, providing full predictive distributions and explicit confidence estimates, which are crucial in clinical settings for informed diagnostic decisions \cite{Gawlikowski2023,Strodthoff2021}. This gives the predictive distribution: marginalization over parameter uncertainty:
+\begin{equation}
+p(y|x,\mathcal{D}) = \int p(y|x,w)\; p(w|\mathcal{D})\, dw.
+\end{equation}
+%\[
+%p(y|x,\mathcal{D}) = \int p(y|x,w)\; p(w|\mathcal{D})\, dw.
+%\]
+ By producing full predictive distributions instead of single outputs, Bayesian models explicitly estimate uncertainty, helping for example ECG systems identify rare or abnormal patterns and flag cases for human review \cite{Gal2016,Sensoy2018}.
+
+%\begin{figure}[H]
+ %   \centering
+  %  \begin{minipage}{0.98\linewidth}
+   %     \centering
+    %    \includegraphics[width=1\linewidth]{images/Bayesian-Neural-Network-illustration.png}
+    %\end{minipage}
+    %\caption{Comparison between deterministic and Bayesian Neural Networks (BNNs) for ECG interpretation. Bayesian models produce predictive distributions (epistemic + aleatoric uncertainty) rather than a single confidence score \cite{inproceedings}}
+%\label{fig:det-vs-bayes}
+%\end{figure}
+
+
+\subsection{Common approximation methods}
+For deep neural networks, exact posterior $p(w|\mathcal{D})$ cannot be computed due to the high dimensionality of the parameter space. A few approximation approaches have been devised to make Bayesian inference practical in deep learning. According to \cite{Gal2016}, the Monte Carlo Dropout (MC–Dropout) approach takes dropout to be a Bayesian approximation. For dropout, it is active and multiple forward passes are performed on the same input, instead of disabling dropout at inference time. Each pass represents sampling of an implicit posterior distribution over the weights. The uncertainty is then estimated from the variance of the predictions:
+\begin{equation}
+\text{UQ}_{\text{MC}} = \frac{1}{T}\sum_{t=1}^T f(x; w_t) - \Big(\frac{1}{T}\sum_{t=1}^T f(x; w_t)\Big)^2.
+\end{equation}
+%\[
+%\text{UQ}_{\text{MC}} = \frac{1}{T}\sum_{t=1}^T f(x; w_t) - \Big(\frac{1}{T}\sum_{t=1}^T f(x; w_t)\Big)^2.
+%\]
+
+This approach is straightforward to implement and does not need architectural changes. However, it may underestimate true uncertainty at very deep or poorly calibrated networks \cite{Guo2017,Gawlikowski2023}.\\
+%\paragraph{Variational Inference (VI)}
+Variational inference (VI) approximates posterior $p(w|\mathcal{D})$ with a parametric distribution $q_\theta(w)$ by minimizing the Kullback–Leibler divergence:
+\begin{equation}
+\mathrm{KL}\!\big(q_\theta(w)\,\|\, p(w|\mathcal{D})\big)
+\end{equation}
+%\[
+%\mathrm{KL}\!\big(q_\theta(w)\,\|\, p(w|\mathcal{D})\big)
+%\]
+
+This class shows that if we make the best choice of posterior family (Gaussian / Log-Normal family) it has excellent improvement in accuracy compared to previous models. In any example of fine grained control over the choice of a family (Gaussian or Log-normal) it provides you with plenty of options. It has been used in ECG architectures as another methodology to model the inter-patient variability and get a better calibration \cite{Strodthoff2021,Jahmunah2023}. Its disadvantage is the heavy up-front computational and memory loads, particularly for large models.\\
+%paragraph{Bayesian Ensembles}
+Bayesian ensembles approximate the posterior by training several independent models, each converging toward a different optimum. The predictive distribution can be developed by summing their outputs:
+\begin{equation}
+p(y|x,\mathcal{D}) \approx \dfrac{1}{M}\sum_{m=1}^M p(y|x, w_m)
+\end{equation}
+
+%\[
+%p(y|x,\mathcal{D}) \approx \dfrac{1}{M}\sum_{m=1}^M p(y|x, w_m)
+%\]
+
+Ensembles usually provide good predictive calibration as well as robustness \cite{Gawlikowski2023,Nagahama2023}, but their computational overhead during training and inference is large, which further hinders their deployment on wearable devices and telemonitoring systems.
+
+\begin{table}
+\caption{Comparative overview of Bayesian approaches applied to ECG interpretation.}
+\label{tab:bayesian-comparison}
+\centering
+\begin{tabular}{p{2.6cm}p{3.1cm}p{5.1cm}}
+\hline
+\textbf{Method} & \textbf{Principle} & \textbf{Advantages / Limitations in ECG} \\
+\hline
+\textbf{MC--Dropout} \cite{Gal2016} 
+& Implicit sampling via dropout 
+& Simple implementation; compatible with CNN/RNN ECG models; may underestimate uncertainty \\
+\textbf{Variational Inference} (Bayes by Backprop) 
+& Parametric posterior approximation 
+& Flexible uncertainty modeling; high memory cost and slow convergence for large architectures \\
+\textbf{Bayesian Ensembles} 
+& Aggregation of independent models 
+& Strong calibration and robustness; expensive for embedded or real-time deployment \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Clinical value of uncertainty-aware models}
+While Bayesian approaches have proven to be appropriate in a range of ECG-related clinical tasks such as arrhythmia classification, multichannel noise analysis of the signals and telemonitoring and wearables. Bayesian models offer calibrated confidence in each arrhythmia prediction, enhancing the safety of automated triage on datasets such as MIT-BIH \cite{MITBIH2001,Strodthoff2021}. A prediction of high uncertainty for a rare arrhythmia can automatically induce human review, as opposed to automatically generating an autonomous warning. Since inter-patient variability, as well as sensor-based uncertainty is modeled, BNNs improve robustness to motion artifacts, electrical interference, and lead-to-lead discrepancies \cite{PTBXL2020,Gawlikowski2023}. This may be important in non-controlled clinical or ambulatory settings. 
+In embedded devices such as KardiaMobile, QardioCore, ZioPatch, and Apple Watch, Bayesian models can automatically evaluate (preferably pre-transmission) the high-uncertainty signals \cite{KardiaMobile2018,QardioCore2017,ZioPatch2013,AppleHeartStudy2019}. This uncertainty-aware alerting system alleviates clinician burden without compromising patient safety.
+
+%\begin{figure}[H]
+ %   \centering
+  %  \begin{minipage}{0.98\linewidth}
+   %     \centering
+    %    \includegraphics[width=1.2\linewidth]{images/uncertainty_based_triage.png}
+    %\end{minipage}
+  %\caption{Example of uncertainty-based triage in an AI–ECG pipeline. Large-uncertainty cases are routed automatically for expert review.}
+%\label{fig:uq-triage}
+%\end{figure}
+% figure pas trop informative
+
+\subsection{Current limitations}
+ Bayesian models are subject to significant and enduring constraints regarding their efficiency in ECG applications, including high computational costs, poor calibration, and difficulties with embedded deployment.  Several sampling passes or large ensembles can slow down inference and limit real-time deployment \cite{Nagahama2023}. The consistency between predictive confidence and true value of prediction accuracy might be below a certain level in some cases \cite{Guo2017,Gawlikowski2023}. Evaluation protocols and datasets for uncertainty assessment can differ widely, making comparisons challenging across studies.  The complexity and memory footprint of Bayesian architectures make their use on low-power wearable devices impractical, presenting a challenge in embedded deployment.\\
+Recent work has attempted to fix these limitations by adopting more efficient and deployable Bayesian variants. BNN Transformers joint implementation of multi-head attention and variational inference to capture long-range temporal dependencies in the ECG signals. Bayesian Graph Neural Networks incorporates physiological lead topology in a probabilistic framework \cite{Strodthoff2021}. Quantized and light BNNs reduces numerical precision and compressing models for Edge AI deployment \cite{Nagahama2023}. Hybrid Bayesian–Evidential models combines posterior-based Bayesian inference with evidential belief functions (Dirichlet-based EDL) to manage both epistemic and aleatoric uncertainty in a unified manner \cite{Sensoy2018,Nagahama2023,Strodthoff2021}. Such next-generation methods are designed to render uncertainty quantification more consistent, interpretable, and feasible in a contemporary clinical setting, bridging the distance between probabilistic modeling and interpretable, trustworthy medical AI.
+
+% =========================================================
+% 5. APPROCHES DIRICHLET ET LOGIQUES ÉVIDENTIELLES
+% =========================================================
+
+\section{Sampling-free probabilistic methods and hybrid approaches}
+\label{sec3}
+Dirichlet-based and evidential approaches provide faster, sample-free probabilistic alternatives to Bayesian Neural Networks (BNNs). They do this by representing model outputs as belief distributions rather than simple probability vectors, enabling more efficient and accurate quantification of uncertainty. \cite{Sensoy2018,Nagahama2023,Josang2016}. Hybrid approaches represent a natural evolution of uncertainty-aware modeling. They aim to combine the strengths of Bayesian, evidential, and deterministic paradigms to produce models that are simultaneously accurate, interpretable, and computationally efficient. In the context of ECG analysis, these architectures address a fundamental requirement:  reconciling probabilistic rigor with the real-time constraints of clinical and embedded applications \cite{Strodthoff2021,Nagahama2023}.
+
+\subsection{Dirichlet-based Uncertainty Modelings}
+While BNNs are robust for modeling epistemic uncertainty, their implementation is still tough. The inference time is considerably increased by repeating multiple sampling of network weights to calculate posterior distribution and it is difficult in the embedded or low power applications including telemonitoring devices. Dirichlet models as a more efficient alternative for computationally-intensive task were recommended \cite{Sensoy2018,Li2022}. They substitute the last softmax layer with a Dirichlet distribution over classes to obtain a “continuous” estimate of the model’s confidence. In that framework prediction and uncertainty are jointly captured without stochastic sampling.
+The Dirichlet models leverage a probabilistic interpretation of the neural network output. Let $\boldsymbol{\alpha} = (\alpha_1, \ldots, \alpha_K)$ be the parameters of a Dirichlet distribution over $K$ classes in a classification problem. Each $\alpha_k$ may be regarded as the \emph{evidence} favoring class $k$. The prediction probability for class $k$ is:
+
+\begin{equation}
+p(y = k \mid x) = \frac{\alpha_k}{\sum_j \alpha_j}.
+\end{equation}
+%\[
+%p(y = k \mid x) = \frac{\alpha_k}{\sum_j \alpha_j}.
+%\]
+
+Total sum $S = \sum_j \alpha_j$ is also called the concentration level, and is a proxy for predicting performance in terms of confidence (directly). The greater the $S$ of the distribution, the more concentrated we can see it from this direction. The less concentrated the distribution, the less confident in predicting. On the other hand, $S$ corresponds to a diffuse region denoting high uncertainty, which occurs most typically for infrequently observed pathological patterns or noisy ECG segments \cite{Sensoy2018,Nagahama2023}. The concentration $S$ indicates model confidence; a flat distribution indicates high uncertainty.\\
+Evidential Deep Learning (EDL) \cite{Sensoy2018,Nagahama2023,Li2022} extends Dirichlet-based modelling with semantics inspired by \emph{belief theory} and \emph{subjective logic} \cite{Josang2016}. rather than treating $\alpha_k$ as purely statistical parameters, EDL interprets them as \textbf{evidence} supporting each class, broken down into $b_k$ (\textit{belief mass} assigned to class $k$),  $u$ (\textit{residual uncertainty} (overall ignorance)) and  $c$: \textit{conflict} among competing class hypotheses). These quantities satisfy the constraint $u + \sum_k b_k = 1$. The training objective for an EDL model usually integrates an evidential likelihood term with a Kullback–Leibler regularization term:
+
+\begin{equation}
+\mathcal{L} = \mathcal{L}_{\mathrm{evidential}} + \lambda_t\,\mathcal{L}_{\mathrm{KL}},
+\end{equation}
+%\[
+%\mathcal{L} = \mathcal{L}_{\mathrm{evidential}} + \lambda_t\,\mathcal{L}_{\mathrm{KL}},
+%\]
+
+where $\mathcal{L}_{\mathrm{evidential}}$ promotes strong evidence for the correct labels and $\mathcal{L}_{\mathrm{KL}}$ punishes overconfident predictions by driving the model toward a uniform Dirichlet distribution when the data is ambiguous. This formulation permits the network to produce a prediction and uncertainty estimate without sampling, which is the key advantage here over BNN in a resource-constrained environment \cite{Nagahama2023,Li2022}.
+
+\begin{table}
+\caption{Bayesian, Dirichlet-based and Evidential approaches.}
+\label{tab:dirichlet-edl-comparison}
+\centering
+\begin{tabular}{p{2.4cm}p{2.9cm}p{2.9cm}p{2.5cm}}
+\hline
+\textbf{Aspect} & \textbf{Bayesian NNs} & \textbf{Dirichlet Models} & \textbf{Evidential DL (EDL)} \\
+\hline
+Uncertainty 
+& Epistemic + aleatoric 
+& Concentration level $S$ 
+& Evidential (belief, ignorance, conflict) \\
+Principle 
+& Distribution over weights 
+& Distribution over classes 
+& Distribution over beliefs \\
+Sampling 
+& Required 
+& Not required 
+& Not required \\
+Complexity 
+& High 
+& Low 
+& Medium \\
+Examples 
+& \cite{Strodthoff2021,Jahmunah2023} 
+& \cite{Sensoy2018} 
+& \cite{Nagahama2023,Li2022} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Toward hybrid approaches}
+Although classical Bayesian methods provide a rigorous approach to uncertainty estimation, they are computationally intensive. Deterministic models are fast but can be overly confident. Hybrid approaches are designed to balance robustness, accuracy and efficiency in settings where reliable confidence estimates are vital \cite{Davis2021,Farooqui2024}. This balance is especially important for integrated medical systems such as smartwatches and portable ECG devices, where processing must occur locally, under strict resource constraints, while preserving high clinical safety.\\
+Recent studies has shown that newer work underscores the complementarity between Bayesian and evidential methods  in achieving better, more interpretable models\cite{Nagahama2023,Li2022,Strodthoff2021}. BNN-EDL fusion explicitly separates epistemic uncertainty (model ignorance) from evidential or data-driven uncertainty. EDL with Graph Neural Networks incorporates physiological connectivity between the ECG leads for establishing spatial reliability in predictions. Multi-lead segmentation applications employs Dirichlet distributions to monitor spatial continuity and temporal continuity in high-quality ECG signals. Hierarchical Dirichlet models generalises of the EDL approach to multimodal data (ECG + physiological signals + electronic health records). Such hybrid methods hint towards a future generation of models that exhibit the probabilistic power of BNNs, the computational efficiency of Dirichlet-based approaches, and the interpretable nature of evidential logics. These provide an important axis for building trustworthy AI for cardiology transparent, robust and clinically validated.
+
+\subsection{Combining Bayesian Methods with Deep Learning}
+Early hybrid models incorporate Bayesian layers inside standard deep architectures such as CNNs, LSTMs, or Transformers.  This design strategy often replaces fully connected layers with probabilistic variants, such as BayesianLinear or BayesianConv2d. The Bayesian layer captures epistemic uncertainty in the parameters, while the remaining deterministic layers extract ECG features efficiently. A typical CNN–BNN hybrid architecture processes the ECG through standard convolutional layers (Conv1D, ReLU activations, and pooling), followed by a Bayesian linear layer, and concludes with either a softmax output or a Dirichlet-based evidential head.This architecture preserves the predictive strength of classical deep networks while producing uncertainty estimates.  
+Such models have been successfully evaluated on MIT-BIH and PTB-XL, demonstrating improved calibration with only moderate computational overhead \cite{Strodthoff2021,Nagahama2023}.
+
+\subsection{Combining Bayesian methods with Dirichlet Models}
+Recent hybrid architectures merge Bayesian posterior distributions with evidential Dirichlet outputs. In these designs, internal layers are Bayesian—capturing epistemic uncertainty via $p(w|\mathcal{D})$ while the final layer implements a Dirichlet–evidential (EDL) head representing class-level beliefs \cite{Sensoy2018,Nagahama2023,Li2022}. 
+This enables simultaneous estimation of epistemic uncertainty (model ignorance due to insufficient or incomplete data coverage) and evidential uncertainty (ambiguity or conflict inherent to the ECG signal itself). Mathematically, this hybrid structure can be understood as a two-level hierarchy:
+\begin{equation}
+p(y|x,\mathcal{D}) = \int \mathrm{Dirichlet}\big(\boldsymbol{\alpha}(x,w)\big)\, p(w|\mathcal{D})\, dw,
+\end{equation}
+%\[
+%p(y|x,\mathcal{D}) = \int \mathrm{Dirichlet}\big(\boldsymbol{\alpha}(x,w)\big)\, p(w|\mathcal{D})\, dw,
+%\]
+
+where the Dirichlet distribution over classes is defined conditionally on Bayesian-distributed weights $w$.  The model outputs both a distribution over predictions and a distribution over confidence, providing a richer uncertainty characterization than either method alone.
+
+\begin{table}
+\caption{Comparison of single vs.\ hybrid uncertainty-aware approaches.}
+\label{tab:hybrid-comparison}
+\centering
+\begin{tabular}{p{2.4cm}p{2.9cm}p{2.9cm}p{2.6cm}}
+\hline
+\textbf{Model Type} & \textbf{Modeled Uncertainty} & \textbf{Advantages} & \textbf{Limitations} \\
+\hline
+\textbf{Bayesian NN} 
+& Epistemic 
+& High interpretability; excellent calibration 
+& High computational cost; slow convergence; difficult edge deployment \\
+\textbf{Evidential DL} 
+& Evidential 
+& No sampling required; stable and intuitive 
+& Less robust under strong OOD shifts \\
+\textbf{Hybrid BNN--EDL} 
+& Epistemic + Evidential 
+& Comprehensive calibration; dual confidence; improved explainability 
+& Higher implementation complexity; limited clinical validation \\
+\hline
+\end{tabular}
+\end{table}
+
+Dirichlet-based and evidential models have clear clinical implications in decision support systems and cardiac telemonitoring such as detection and prevalence of rare pathological signals, automatic triage of uncertain signals and safety of telemonitoring. The unanticipated nature of ECG recordings is modeled directly to flag abnormal and ambiguous morphology and suggest cardiologist review \cite{Li2022,Nagahama2023}. High-throughput environments (wearables, hospital monitoring) can automatically route predictions with high uncertainty to manual verification, decreasing risk of catastrophic diagnostic errors \cite{Nagahama2023,Strodthoff2021}. With a confidence attribute attached to each prediction, EDL-based systems can filter out false alarms and prioritize urgent occurrences, to provide robust and regulator compliant alert pipelines.
+
+\subsection{Integrating clinician in the loop paradigm}
+A promising hybrid approach involves integrating clinicians directly into the decision-making process. When model uncertainty is high, the system triggers a human review, thereby reducing errors resulting from overconfidence and improving transparency, traceability and regulatory (FDA, EMA) acceptability \cite{Davis2020,Farooqui2024}. In ECG telemonitoring systems, this human–AI collaboration becomes a dynamic pipeline where high-confidence signals are validated automatically, whereas uncertain ones are escalated to medical staff.  This strategy optimizes clinical workload while enhancing the overall reliability of AI-assisted diagnosis \cite{Strodthoff2021,Nagahama2023}.
+Hybrid models form a bridge between the probabilistic rigor of Bayesian methods, the computational efficiency of deterministic deep learning, and the cognitive interpretability of evidential frameworks.  
+They pave the way for intelligent, adaptive, and trustworthy ECG systems capable of integrating seamlessly into large-scale clinical workflows.
+
+% =========================================================
+% 7. DATABASES FOR AI–ECG MODEL TRAINING AND BENCHMARK
+% =========================================================
+\section{ECG Databases and Metrics}
+\label{sec5}
+ECG databases play a fundamental role in the development, validation, and reproducibility of artificial intelligence models in cardiology.  
+They provide standardized benchmarks for comparing architectures, evaluating out-of-distribution (OOD) robustness, and assessing uncertainty calibration under diverse clinical conditions.  
+However, substantial methodological challenges remain due to variations in formats, sampling frequencies, annotation quality, and population diversity especially in research focused on Uncertainty Quantification (UQ) for ECG analysis \cite{PTBXL2020,PhysioNet2017,G12ECG2021,HEEDBLi2025}.
+
+\subsection{Datasets Supporting AI-based ECG Analysis}
+Several public ECG databases are now available for training, validating, and benchmarking AI models.  
+These datasets differ in size, geographic origin, number of leads, annotation detail, and intended clinical tasks such as diagnosis, segmentation and signal quality assessment. They are used for both training and evaluation according to several criteria such as diagnostic accuracy, uncertainty calibration, noise robustness, and generalization across populations. PTB–XL and HEEDB were specifically designed to support research on model reliability and uncertainty quantification in modern AI–ECG systems \cite{Nagahama2023,Strodthoff2021}. 
+Table~\ref{tab:datasets1} summarizes the datasets most commonly used in recent literature and Table~\ref{tab:devices} compares modern acquisition devices.
+
+\begin{table}[H]
+\caption{Frequently used public ECG datasets for AI training and benchmarking.}
+\label{tab:datasets1}
+\small
+\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{@{}p{2.8cm}p{1.2cm}p{2.6cm}p{4.0cm}@{}}
+\toprule
+\textbf{Dataset} & \textbf{Year} & \textbf{Source / Institution} & \textbf{Characteristics} \\
+\midrule
+
+MIT--BIH Arrhythmia \cite{MITBIH2001} 
+& 1980 & Beth Israel Hospital 
+& Historical arrhythmia reference; 48 recordings, 2 leads, 360 Hz \\
+PTB Diagnostic \cite{PTB1995} 
+& 1995 & PTB 
+& 15-lead ECG, 290 patients; infarction vs.\ normal \\
+PTB--XL \cite{PTBXL2020} 
+& 2020 & PTB + Charité Berlin 
+& 21{,}837 ECGs; 71 diagnostic classes; DL benchmark \\
+PhysioNet Challenge 2017 \cite{PhysioNet2017} 
+& 2017 & CinC Challenge 
+& AF detection; 8{,}528 recordings \\
+G12EC \cite{G12ECG2021} 
+& 2021 & PhysioNet / CinC 
+& 12-lead ECG; multi-label classification \\
+CPSC--2018 \cite{CSP2018} 
+& 2018 & China Challenge Dataset 
+& 6{,}840 patients; Chinese clinical standard \\
+LUDB \cite{LUDB2018} 
+& 2018 & Lobachevsky Univ. 
+& Expert-annotated P/QRS/T segmentation \\
+HEEDB \cite{HEEDBKos2025,HEEDBLi2025} 
+& 2025 & Harvard--Emory 
+& 10M ECGs; rich metadata and signal quality \\
+ECG--ViEW II \cite{ECGVIEW2017} 
+& 2017 & Korea Univ. Med. Center 
+& ECG linked with electronic health records \\
+
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+\begin{table}[H]
+\caption{Comparison of modern ECG acquisition devices used for large-scale data collection.}
+\label{tab:devices}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{1.8cm}p{1.2cm}p{2.6cm}p{4.8cm}@{}}
+\toprule
+\textbf{Device} & \textbf{Year} & \textbf{Type} & \textbf{Associated Studies and Applications} \\
+\midrule
+Kardia Mobile 
+& 2018 & Smartphone (1-lead) 
+& AF detection; FDA-cleared clinical validation \cite{KardiaMobile2018} \\
+QardioCore 
+& 2017 & Wearable patch 
+& Continuous monitoring; AI--ECG integration \cite{QardioCore2017} \\
+Zio Patch 
+& 2013 & Leadless patch 
+& Multi-day arrhythmia monitoring \cite{ZioPatch2013} \\
+Apple Watch 
+& 2019 & Smartwatch 
+& Large-scale screening; digital health studies \cite{AppleWatch2020} \\
+
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+AI-based ECG interpretation progresses in accordance with major advancements in machine learning. Previous work used handcrafted features and classical classifiers, followed by deep learning architectures enabling end-to-end learning from raw ECG signals. Indeed, as deterministic systems prove less appropriate in practical safety-critical clinical settings, models have arisen in recent years, specifically involving uncertainty-aware technologies such as Bayesian and evidential models. Figure~\ref{fig:timeline} and Table~\ref{tab:timeline} illustrate these important methodological transitions.
+
+% =========================================================
+% 8. QUANTIFYING AND USING UNCERTAINTY IN ECG INTERPRETATION
+% =========================================================
+
+%\section{Measuring and employing uncertainty in ECG prediction}
+%\label{sec6}
+\subsection{Uncertainty Metrics}
+Quality control of the estimates of the uncertainties involves suitable well-calibrated evaluation measures. Most used measures in uncertainty-aware ECG modelling are listed in Table~\ref{tab:metrics}.
+
+\begin{table}[H]
+\caption{Main metrics used for evaluating uncertainty in AI--ECG models.}
+\label{tab:metrics}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{2.6cm}p{3.6cm}p{5cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Formula} & \textbf{Relevance for ECG Analysis} \\
+\midrule
+NLL 
+& $-\sum \log p(y_i \mid x_i)$ 
+& Measures accuracy of predictive probabilities versus true labels \\
+
+Brier Score 
+& $\frac{1}{N}\sum (p_i - y_i)^2$ 
+& Assesses global calibration; penalizes miscalibrated probabilities \\
+
+ECE 
+& $\sum |\,acc(b) - conf(b)\,|$ 
+& Quantifies calibration gap between confidence and accuracy \\
+
+Entropy $H(p)$ 
+& $-\sum p_k \log p_k$ 
+& Measures predictive dispersion; higher values imply higher uncertainty \\
+
+Mutual Information 
+& $H(\bar{p}) - \frac{1}{T}\sum H(p_t)$ 
+& Separates epistemic from aleatoric uncertainty via model disagreement \\
+
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+These metrics complement accuracy by evaluating calibration, reliability, and robustness of uncertainty estimates in AI--ECG models. 
+In clinical workflows, uncertainty scores support safer decision-making by prioritizing ambiguous cases for expert review and improving triage in telemonitoring systems.
+
+\begin{table}[H]
+\caption{Examples of AI--ECG applications in telemonitoring.}
+\label{tab:telemonitoring}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{3.2cm}p{3.6cm}p{3.6cm}@{}}
+\toprule
+\textbf{Application} & \textbf{AI Technology} & \textbf{Contribution of Uncertainty} \\
+\midrule
+Mobile AF diagnosis 
+& CNN + BNN (Kardia) \cite{KardiaMobile2018} 
+& Filters ambiguous cases prior to alert generation \\
+
+Continuous patch monitoring 
+& Bayesian Edge AI (QardioCore) \cite{QardioCore2017} 
+& Adaptive alerts driven by uncertainty thresholds \\
+
+Smartwatches (Apple Watch) 
+& EDL + Cloud AI \cite{AppleHeartStudy2019} 
+& Early detection with uncertainty-informed feedback \\
+
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+As illustrated in Table~\ref{tab:telemonitoring}, uncertainty-aware models improve the safety and reliability of large-scale remote ECG monitoring by enabling confidence-aware alerting and clinician-in-the-loop validation.
+
+% =========================================================
+% 9. RÉSULTATS ET DISCUSSION
+% =========================================================
+
+\section{Results and Discussion}
+\label{sec7}
+
+\subsection{Discussion}
+%\subsubsection{Quantitative analysis}
+The performance comparison metrics described in \cite{AttiaNatMed2019,Jahmunah2023,NF1,NF2,NF3} are summarized in Table~\ref{tab:performance}. As shown in Table~\ref{tab:performance}, hybrid BNN--EDL models provide the best overall calibration and accuracy similar to deterministic CNNs.
+
+\begin{table}[H]
+\caption{Performance of deterministic CNNs and Bayesian and evidential models.}
+\label{tab:performance}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{3.4cm}p{1.7cm}p{1.7cm}p{1.7cm}p{1.7cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{F1-score} & \textbf{ECE $\downarrow$} & \textbf{NLL $\downarrow$} \\
+\midrule
+Classical CNN 
+& 96.4\% 
+& 0.95 
+& 0.084 
+& 0.215 \\
+
+BNN (MC--Dropout) 
+& 95.8\% 
+& 0.94 
+& 0.032 
+& 0.091 \\
+
+Evidential DL (EDL) 
+& 95.5\% 
+& 0.93 
+& 0.028 
+& 0.076 \\
+
+Hybrid BNN--EDL 
+& \textbf{96.2\%} 
+& \textbf{0.95} 
+& \textbf{0.021} 
+& \textbf{0.060} \\
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+Qualitative analysis also highlights the advantages of hybrid models. For noisy or ambiguous ECG samples, BNN-EDL outputs provide a clearer distinction between confident and uncertain samples. The clustering of correctly and incorrectly classified beats is evident in uncertainty density plots, which are used for clinical triage assessment. Bayesian and evidential models are much better calibrated than deterministic CNNs, with ECE values consistently at or below 0.03  \cite{Gal2016,Guo2017,Gawlikowski2023,Jahmunah2023}. 
+EDL methods also yield smoother, more continuous confidence estimates which help clinicians interpret them better 
+\cite{Sensoy2018,Nagahama2023,Li2022}. Probabilistic approaches are considered more reliable for decision-support workflows. By ranking cases by uncertainty, they ensure a low probability of misclassifying risk. This triage capacity is vital for telemonitoring, where thousands of ECGs undergo daily screening with limited human observer oversight.
+
+\begin{table}[H]
+\caption{Clinical impact of uncertainty-aware models}
+\label{tab:impact}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{2cm}p{3.0cm}p{6.5cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Dataset} & \textbf{Clinical Benefit / Reference} \\
+\midrule
+BNN 
+& MIT--BIH 
+& +5\% reliability; safer triage \cite{AttiaNatMed2019,MITBIH2001} \\
+
+EDL 
+& PTB--XL 
+& Reduction in false positives \cite{Li2022,Huang2024} \\
+
+Hybrid BNN--EDL 
+& HEEDB 
+& Stable calibration; higher clinical robustness \cite{AppleHeartStudy2019} \\
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+
+%\subsection{Challenges}
+The implementation in the clinical population remains at a critical stage and a series of important obstacles must be addressed before clinical deployment can be generalized as widespread: computational complexity of Bayesian inference methods, lack of standardized calibration protocols across ECG datasets, limited clinical validation on real-world populations, regulatory constraints for medical AI certification, scientific reproducibility across implementations and datasets \cite{Gal2016,Guo2017,Gawlikowski2023,Nagahama2023,Wiens2019,Strodthoff2021}. Promising lines of research include the following model compression and quantization to reduce inference latency \cite{Han2016,Jacob2018}, online and dynamic calibration for real-time uncertainty adjustment \cite{Guo2017,Kuleshov2018}, bayesian federated learning for privacy-preserving robustness \cite{Chen2020,Simeone2022} and regulatory-grade validation pipelines incorporating full uncertainty traceability \cite{Wiens2019,Gawlikowski2023}.
+
+\begin{table}[H]
+\caption{Main challenges noted in recent literature.}
+\label{tab:challenges}
+\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}p{4cm}p{8.0cm}@{}}
+\toprule
+\textbf{Category} & \textbf{Description} \\
+\midrule
+Computational complexity 
+& MC--Dropout and VI require multiple inference passes \\
+
+Calibration 
+& Lack of unified calibration standards across ECG datasets \\
+
+Regulation 
+& Limited clinical certification (CE/FDA) for AI--ECG systems \\
+
+Ethics 
+& Liability and accountability issues in automated triage \\
+
+Interoperability 
+& Integration challenges with hospital information systems \\
+
+\end{tabular}
+\normalsize
+\end{table}
+%\FloatBarrier
+
+\begin{table}[H]
+\caption{Summary of future perspectives and research directions.}
+\label{tab:future}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{p{4.2cm} p{9cm}}
+\toprule
+\textbf{Direction} & \textbf{Description and Expected Impact} \\
+\midrule
+\textbf{Hybrid BNN--EDL Transformers} 
+& Bayesian inference combined with hierarchical attention to model uncertainty at multiple representation levels; improved long-range temporal modeling, OOD robustness, and interpretability. \\
+\textbf{ECG Foundation Models} 
+& Large-scale multimodal pretraining on millions of ECGs and clinical metadata; better downstream fine-tuning and improved handling of rare arrhythmias. \\
+\textbf{Edge-AI Bayesian Models} 
+& Lightweight, compressed, and energy-efficient Bayesian or evidential models for wearables and portable devices; real-time uncertainty estimation for telemonitoring. \\
+\textbf{Ethical and Trustworthy AI} 
+& Transparent, auditable, and bias-aware uncertainty frameworks aligned with clinical regulations (FDA/EMA); clinician-in-the-loop interaction, explainability, and equitable performance. \\
+\bottomrule
+\end{tabular}
+\end{table}
+%\FloatBarrier
+\subsection{Future directions of research}
+It is anticipated that in the future, uncertainty-aware ECG analysis will be progressed with Bayesian inference, evidential reasoning, foundation models, and optimized edge deployment. These lines of recommendations help to enhance the robustness, transparency, and clinical utilization of AI-based approaches to cardiology. A summary of the main views is tabularized in~\ref{tab:future}. Ultimately, future work needs to focus on hybrid Bayesian--evidential architectures, large-scale ECG foundation models, efficient edge deployment, and ethically grounded clinician-in-the-loop systems. These directions will address robustness, calibration, interpretability, and regulatory compliance of uncertainty-aware AI in cardiology.
+
+% =========================================================
+% 10. CONCLUSION
+% =========================================================
+\section{Conclusion}
+\label{sec8}
+This paper provides a comprehensive overview of uncertainty-aware methods for ECG interpretation, with a focus on Bayesian Neural Networks (BNNs) and their evidential extensions. Explicit uncertainty estimates have been found to  enrich models, improve the reliability of results and contribute to the establishment of trust at the clinical level and transparency of AI-supported diagnosis. Future will include creating computationally efficient hybrid BNN-EDL architectures, building ECG databases enriched with uncertainty annotations and multi-expert labels and defining clinically grounded calibration standards for regulatory evaluation.
+The challenge lies in formulating  medical AI systems that are reliable, explainable, and compliant with regulatory requirements,  ensuring that the uncertainty-aware models can contribute safely and effectively to clinical decision-making process.
+
+
+
+%
+% ---- Bibliography ----
+%
+
+\begin{thebibliography}{99}
+
+\bibitem{Gal2016}
+Gal, Y., Ghahramani, Z.: Dropout as a Bayesian approximation: Representing model
+uncertainty in deep learning. In: Proc. International Conference on Machine Learning
+(ICML), pp. 1050--1059 (2016)
+
+\bibitem{Sensoy2018}
+Sensoy, M., Kaplan, L., Kandemir, M.: Evidential Deep Learning (EDL) to quantify classification
+uncertainty. In: Advances in Neural Information Processing Systems (NeurIPS) (2018)
+
+\bibitem{Nagahama2023}
+Nagahama, D.: Evidential Deep Learning (EDL) for open set recognition.
+Scientific Reports \textbf{13}, 12345 (2023).
+\url{doi:10.1038/s41598-023-38150-7}
+
+\bibitem{Li2022}
+Li, X., Li, Q., Fan, Y., et al.: Evidential Deep Learning (EDL) for robust medical image
+segmentation. Frontiers in Radiology \textbf{2}, 1055106 (2022)
+
+\bibitem{Josang2016}
+J{\o}sang, A.: Subjective Logic: A Formalism for Reasoning Under Uncertainty.
+Springer, Cham (2016)
+
+\bibitem{Gawlikowski2023}
+Gawlikowski, J., et al.: A survey of uncertainty in deep neural networks.
+Artificial Intelligence Review \textbf{56}, 1513--1636 (2023)
+
+\bibitem{DerKiureghian2009}
+Der Kiureghian, A., Ditlevsen, O.: Aleatory or epistemic? Does it matter?
+Structural Safety \textbf{31}(2), 105--112 (2009)
+
+\bibitem{PTBXL2020}
+Wagner, P., Strodthoff, N., Bousseljot, R., et al.: PTB-XL, a large publicly available
+electrocardiography dataset. Scientific Data \textbf{7}, 154 (2020)
+
+% \bibitem{MITBIH1980}
+% Moody, G.B., Mark, R.G.: The MIT-BIH arrhythmia database on CD-ROM and cassette.
+% Computers in Cardiology, pp. 185--188 (1980)
+
+\bibitem{MITBIH2001}
+Moody, G.B., Mark, R.G.: The impact of the MIT-BIH arrhythmia database.
+IEEE Engineering in Medicine and Biology Magazine \textbf{20}(3), 45--50 (2001)
+
+\bibitem{KardiaMobile2018}
+Desteghe, L., Raymaekers, Z., et al.: Smartphone ECG for evaluation of cardiac rhythm
+disorders: A systematic review. EP Europace \textbf{20}(9), 1428--1433 (2018)
+
+\bibitem{KardiaAF2019}
+Desteghe, L., Raymaekers, Z., et al.: Evaluating the accuracy of a smartphone-based ECG
+device for atrial fibrillation screening. EP Europace \textbf{21}(1), 146--152 (2019)
+
+\bibitem{QardioCore2017}
+Fung, E., et al.: Validation of a wireless patch-type electrocardiographic monitoring
+system. BMJ Open \textbf{7}(4), e014485 (2017)
+
+\bibitem{QardioCore2019}
+Fung, E., et al.: Diagnostic performance of a wireless patch-type ECG monitoring system.
+BMJ Open \textbf{9}(2), e024990 (2019)
+
+\bibitem{ZioPatch2013}
+Turakhia, M.P., et al.: Diagnostic utility of a leadless arrhythmia monitoring device.
+American Journal of Cardiology \textbf{112}(4), 520--524 (2013)
+
+\bibitem{AppleHeartStudy2019}
+Perez, M.V., et al.: Large-scale assessment of a smartwatch to identify atrial fibrillation.
+New England Journal of Medicine \textbf{381}(20), 1909--1917 (2019)
+
+\bibitem{AppleWatch2020}
+Tison, G.H., et al.: Passive detection of atrial fibrillation using a commercial smartwatch.
+JAMA Cardiology \textbf{5}(12), 1214--1220 (2020)
+
+\bibitem{AttiaNatMed2019}
+Attia, Z.I., et al.: Screening for cardiac contractile dysfunction using an artificial
+intelligence--enabled ECG. Nature Medicine \textbf{25}, 70--74 (2019)
+
+\bibitem{AttiaJAMA2019}
+Attia, Z.I., et al.: Age and sex estimation using artificial intelligence from ECGs.
+JAMA Cardiology \textbf{4}(12), 1207--1214 (2019)
+
+\bibitem{Jahmunah2023}
+Jahmunah, V., et al.: Uncertainty quantification in DenseNet model using myocardial
+infarction ECG signals. Computer Methods and Programs in Biomedicine \textbf{229},
+107263 (2023)
+
+\bibitem{Farooqui2024}
+Farooqui, N., Herrmann, J.: Artificial intelligence-enabled ECG-derived age predicts
+cardiovascular outcomes. Journal of the American College of Cardiology \textbf{83}(13),
+1265--1277 (2024)
+
+\bibitem{Abdou2018}
+Abdou, A.D., Ngom, N.F., Sidibé, S., et al.: Neural networks for biomedical signals
+classification based on empirical mode decomposition and PCA. In: Lecture Notes of the
+Institute for Computer Sciences, Social Informatics and Telecommunications Engineering,
+vol.~204, pp. 267--278. Springer (2018)
+
+\bibitem{Abdou2019a}
+Abdou, A.-D., Ngom, N.F., Niang, O., Guera, M.C.O.: Analysis of noise perturbation on
+neural network based ECG classification. In: Lecture Notes in Computer Science,
+vol.~11623, pp. 349--358 (2019)
+
+\bibitem{Abdou2019b}
+Abdou, A.-D., Ngom, N.F., Niang, O.: Classification and prediction of arrhythmias from ECG
+patterns based on EMD and neural networks. In: Lecture Notes of the Institute for Computer
+Sciences, Social Informatics and Telecommunications Engineering, vol.~275, pp. 174--184 (2019)
+
+\bibitem{Chen2022}
+Chen, X., et al.: Graph neural networks for modeling risk factors in ECG-based disease
+prediction. Artificial Intelligence in Medicine \textbf{130}, 102322 (2022)
+
+\bibitem{Strodthoff2021}
+Strodthoff, N., et al.: Deep learning for ECG analysis: Benchmarks, models, and applications.
+Nature Communications \textbf{12}, 6135 (2021)
+
+\bibitem{Huang2024}
+Huang, C., et al.: Towards reliable ECG classification: Evidential Deep Learning (EDL) with
+uncertainty calibration. IEEE Transactions on Biomedical Engineering (2024)
+
+\bibitem{NF1}
+Rajpurkar, P., Hannun, A.Y., et al.: Cardiologist-level arrhythmia detection with
+convolutional neural networks. Nature Medicine \textbf{25}, 65--69 (2019)
+
+\bibitem{NF2}
+Acharya, U.R., Oh, S.L., et al.: A deep convolutional neural network model to classify
+heartbeats. Computers in Biology and Medicine \textbf{89}, 389--396 (2017)
+
+\bibitem{NF3}
+Hannun, A.Y., et al.: A deep neural network for arrhythmia detection.
+Nature \textbf{559}, 409--412 (2018)
+
+\bibitem{kour2014real}
+Kour, G., Taheri, B.: Real-time hand-written text recognition using recurrent neural
+networks. In: Proc. International Conference on Frontiers in Handwriting Recognition
+(ICFHR), pp. 339--344 (2014)
+
+\bibitem{kour2014fast}
+Kour, G., Taheri, B.: Fast handwriting recognition using deep recurrent neural networks.
+In: Proc. International Conference on Frontiers in Handwriting Recognition (ICFHR),
+pp. 551--556 (2014)
+
+\bibitem{CSP2018}
+Liu, F., et al.: The China Physiological Signal Challenge 2018: Cardiac arrhythmia
+classification. Computing in Cardiology, pp. 1--4 (2018)
+
+\bibitem{PTB1995}
+Bousseljot, R., Kreiseler, D., Schnabel, A.: Nutzung der EKG-Signaldatenbank CARDIODAT
+der PTB über das Internet. Biomedizinische Technik \textbf{40}, 317--318 (1995)
+
+\bibitem{PhysioNet2017}
+Clifford, G.D., Liu, C., Moody, G., et al.: AF classification from a short single-lead ECG
+recording: The PhysioNet/Computing in Cardiology Challenge 2017.
+Computing in Cardiology, pp. 1--4 (2017)
+
+\bibitem{G12ECG2021}
+Alday, E.A.P., et al.: Classification of 12-lead ECGs: The PhysioNet/Computing in Cardiology
+Challenge 2020. Computing in Cardiology, pp. 1--4 (2021)
+
+\bibitem{LUDB2018}
+Kalyakulina, A., et al.: LUDB: A new open-access ECG database for the evaluation of
+waveform segmentation algorithms. Scientific Reports \textbf{8}, 13337 (2018)
+
+\bibitem{HEEDBKos2025}
+Koster, J., et al.: The HEEDB Harvard--Emory ECG database: A large-scale resource for
+AI-based cardiology. Scientific Data (2025), in press
+
+\bibitem{HEEDBLi2025}
+Li, W., et al.: HEEDB: Multimodal ECG dataset for uncertainty-aware deep learning.
+IEEE Transactions on Biomedical Engineering (2025), in press
+
+\bibitem{ECGVIEW2017}
+Kim, H., et al.: ECG-ViEW II: An analysis dataset linking ECGs and electronic health
+records. Journal of Clinical Medicine \textbf{6}(8), 66 (2017)
+
+\bibitem{Davis2021}
+Davis, E., et al.: Clinician-in-the-loop AI for medical decision support: A review.
+Lancet Digital Health \textbf{3}(8), e501--e515 (2021)
+
+% \bibitem{LUDBZhu2024}
+% Zhu, H., et al.: LUDB: The Lobachevsky University database for electrocardiogram analysis.
+% Physiological Measurement \textbf{45}(1), 015003 (2024)
+
+\bibitem{Liu2022ECGSeg}
+Liu, F., et al.: Deep learning-based ECG waveform segmentation: Performance and
+generalization. IEEE Journal of Biomedical and Health Informatics \textbf{26}(5),
+2387--2397 (2022)
+
+\bibitem{Jan2022}
+Jan, T., et al.: A comprehensive review of deep learning techniques for ECG classification.
+Computers in Biology and Medicine \textbf{142}, 105204 (2022)
+
+\bibitem{Guo2017}
+Guo, C., Pleiss, G., Sun, Y., Weinberger, K.Q.: On calibration of modern neural networks.
+In: Proc. International Conference on Machine Learning (ICML), pp. 1321--1330 (2017)
+
+\bibitem{Chen2020}
+Chen, Y., Sun, Y., Jin, Z., Li, R.: Federated Bayesian learning: A framework for uncertainty
+quantification in federated settings. arXiv:2007.04930 (2020)
+
+\bibitem{Simeone2022}
+Simeone, O.: A very brief introduction to Bayesian learning for the Internet of Things.
+Nature Electronics \textbf{5}, 8--9 (2022)
+
+\bibitem{Wiens2019}
+Wiens, J., Saria, S., Sendak, M., et al.: Do no harm: A roadmap for responsible machine
+learning for health care. Nature Medicine (2019)
+
+% \bibitem{PhysioNet2020}
+% Alday, E.A.P., et al.: Classification of 12-lead ECGs: the PhysioNet/Computing in
+% Cardiology Challenge 2020. Computing in Cardiology, pp. 1--4 (2021)
+
+\bibitem{Davis2020}
+Davis, J., Ghosh, S.: A review of uncertainty quantification in medical machine learning.
+Artificial Intelligence in Medicine \textbf{104}, 101815 (2020).
+\url{doi:10.1016/j.artmed.2020.101815}
+
+\bibitem{Kuleshov2018}
+Kuleshov, V., Fenner, N., Ermon, S.: Accurate uncertainties for deep learning using
+calibrated regression. In: Proc. International Conference on Machine Learning (ICML)
+(2018)
+
+\bibitem{Han2016}
+Han, S., Mao, H., Dally, W.J.: Deep compression: Compressing deep neural networks with
+pruning, trained quantization and Huffman coding. In: Proc. International Conference on
+Learning Representations (ICLR) (2016)
+
+\bibitem{Jacob2018}
+Jacob, B., Kligys, S., Chen, B., Zhu, M.: Quantization and training of neural networks
+for efficient integer-arithmetic-only inference. In: Proc. IEEE Conference on Computer
+Vision and Pattern Recognition (CVPR) (2018)
+
+
+
+\end{thebibliography}
+
+\end{document}

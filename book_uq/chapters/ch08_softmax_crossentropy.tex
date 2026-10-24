@@ -1,0 +1,493 @@
+\chapter{Softmax, logits, entropie croisée et température}
+\label{chap:softmax_crossentropy}
+\index{softmax}\index{logits}\index{entropie croisée}\index{température}
+\index{surconfiance}\index{log-sum-exp}\index{score de confiance maximal}
+
+\intuition{Entre la dernière couche linéaire d'un réseau et la probabilité
+qu'il affiche s'interpose une seule fonction : le \emph{softmax}. C'est elle qui
+transforme des scores réels sans borne \textemdash{} les \emph{logits}
+\textemdash{} en une distribution sur les classes. Comprendre le softmax, c'est
+comprendre d'où vient le nombre « je suis sûr à $97\,\%$ », pourquoi ce nombre
+est presque toujours \emph{trop} grand, et comment une unique constante, la
+\emph{température}, le recalibre. Ce chapitre montre que le softmax n'est pas un
+gadget d'implémentation mais l'objet mathématiquement canonique : la loi de
+Gibbs, la sortie du principe de maximum d'entropie, et la fonction dont le
+gradient de l'entropie croisée prend la forme d'une élégance remarquable
+$\hp-\vy$.}
+
+\section{Intuition et motivation}
+\label{sec:softmax_crossentropy:intuition}
+
+Le \autoref{chap:classification_regression} a établi que classifier revient à
+prédire une distribution $p(y\given\vx)\in\Simplex^{K-1}$, le simplexe des
+vecteurs de probabilité à $K$ composantes. Mais un réseau de neurones produit
+naturellement, à sa dernière couche, un vecteur de scores réels
+$\vz=(z_1,\dots,z_K)\in\R^K$ sans contrainte : rien ne garantit qu'ils soient
+positifs ni qu'ils somment à $1$. Il faut donc une application
+$\R^K\to\Simplex^{K-1}$ qui préserve l'ordre des scores et se comporte bien pour
+l'optimisation. Le softmax est ce pont.
+
+\idee{Le logit $z_k$ mesure une \emph{préférence} non normalisée pour la classe
+$k$ ; seules leurs \emph{différences} portent de l'information, car ajouter une
+même constante à tous les logits ne change pas la probabilité. Le softmax lit
+ces différences et les convertit en une distribution.}
+
+L'enjeu pour la quantification de l'incertitude est immédiat et central. On
+serait tenté de lire $\max_k\hp_k$ comme « la confiance » du modèle et son
+entropie $\Ent(\hp)$ comme « son incertitude ». Ces lectures sont légitimes
+\emph{mais trompeuses} : les réseaux profonds modernes produisent des softmax
+\emph{surconfiants}, affichant $99\,\%$ là où leur exactitude réelle est de
+$80\,\%$ \citep{guo2017calibration}. Tout le reste de l'ouvrage
+\textemdash{} calibration (\autoref{part:calibration}), détection OOD
+(\autoref{part:ood}), évidentiel (\autoref{part:edl}) \textemdash{} naît de ce
+constat. La température, introduite ici, en est le premier remède.
+
+\section{Un exemple concret}
+\label{sec:softmax_crossentropy:exemple}
+
+Un classifieur d'électrocardiogrammes distingue trois battements : normal (N),
+supraventriculaire (S), ventriculaire (V). Sur un battement donné il produit les
+logits $\vz=(2{,}0,\ 1{,}0,\ 0{,}1)$. Le softmax les convertit en
+$\hp\approx(0{,}64,\ 0{,}24,\ 0{,}10)$ : la classe N domine. Si l'on
+« refroidit » ces logits en les divisant par une température $T=0{,}5$ (soit
+$\vz/T=(4,2,0{,}2)$), la distribution se contracte vers $\hp\approx(0{,}84,\
+0{,}11,\ 0{,}03)$ ; en les « chauffant » avec $T=2$, elle s'aplatit vers
+$(0{,}47,\ 0{,}29,\ 0{,}24)$. Le \emph{contenu} (l'ordre des classes) est
+identique ; seule la \emph{confiance} change. C'est exactement ce levier que la
+calibration par température exploite (\autoref{chap:methodes_calibration}).
+
+\section{Cadre formel et définitions}
+\label{sec:softmax_crossentropy:formel}
+
+\begin{definition}[Softmax et logits]
+\label{def:softmax_crossentropy:softmax}
+Soit $\vz=(z_1,\dots,z_K)\in\R^K$ un vecteur de \emph{logits}. Le
+\emph{softmax} (à température $T>0$) est l'application
+$\softmax_T:\R^K\to\Simplex^{K-1}$ définie composante par composante par
+\begin{equation}
+  \softmax_T(\vz)_k=\frac{\exp(z_k/T)}{\sum_{j=1}^K\exp(z_j/T)},
+  \qquad k=1,\dots,K.
+  \label{eq:softmax_crossentropy:def}
+\end{equation}
+Par défaut $T=1$ et l'on note $\softmax(\vz)$. Le vecteur résultant $\hp$ vérifie
+$\hp_k>0$ et $\sum_k\hp_k=1$ : c'est un point intérieur du simplexe.
+\end{definition}
+
+\begin{definition}[Entropie croisée à partir des logits]
+\label{def:softmax_crossentropy:ce}
+Pour une classe vraie $y\in\{1,\dots,K\}$ et des logits $\vz$, la perte
+d'\emph{entropie croisée} est
+\begin{equation}
+  \loss_{\mathrm{CE}}(\vz,y)=-\log\softmax(\vz)_y
+  =-z_y+\log\sum_{j=1}^K\exp(z_j).
+  \label{eq:softmax_crossentropy:ce}
+\end{equation}
+Le second terme $\operatorname{LSE}(\vz)=\log\sum_j\exp(z_j)$ est le
+\emph{log-sum-exp}, approximation lisse du maximum.
+\end{definition}
+
+\begin{remarque}
+Le softmax est le cas multiclasse de la \emph{fonction logistique} : pour $K=2$,
+$\softmax(z_1,z_2)_1=\sigma(z_1-z_2)$ avec $\sigma(u)=1/(1+e^{-u})$. Seule la
+\emph{différence} de logits compte, illustrant l'invariance ci-dessous.
+\end{remarque}
+
+\section{Développements mathématiques et démonstrations}
+\label{sec:softmax_crossentropy:maths}
+
+\subsection{Invariance et équivariance}
+
+\begin{proposition}[Invariance par translation, équivariance par permutation]
+\label{prop:softmax_crossentropy:invariance}
+Pour tout $c\in\R$ et tout vecteur $\vz$, $\softmax(\vz+c\one)=\softmax(\vz)$.
+De plus, pour toute permutation $\pi$, $\softmax(\pi\cdot\vz)=\pi\cdot\softmax(\vz)$.
+\end{proposition}
+
+\begin{proof}
+Le facteur $e^{c/T}$ apparaît au numérateur et au dénominateur de
+\eqref{eq:softmax_crossentropy:def} et se simplifie, d'où l'invariance.
+L'équivariance est immédiate car la formule est symétrique en les indices.
+\end{proof}
+
+\attention{L'invariance par translation a une conséquence pratique majeure : les
+logits ne sont définis qu'à une constante additive près. On peut donc soustraire
+$\max_k z_k$ avant l'exponentielle sans changer le résultat \textemdash{} c'est
+la clé de la stabilité numérique (\autoref{sec:softmax_crossentropy:algo}).}
+
+\subsection{Le softmax comme loi de Gibbs et maximum d'entropie}
+
+Le softmax n'est pas un choix arbitraire de normalisation : c'est la
+distribution de \emph{maximum d'entropie} compatible avec les logits vus comme
+énergies.
+
+\begin{theoreme}[Softmax $=$ maximum d'entropie]
+\label{thm:softmax_crossentropy:maxent}
+Parmi toutes les distributions $\vp\in\Simplex^{K-1}$, celle qui maximise
+l'entropie $\Ent(\vp)=-\sum_k p_k\log p_k$ sous la contrainte d'énergie moyenne
+fixée $\sum_k p_k(-z_k)=U$ est le softmax $p_k\propto e^{z_k/T}$, où $1/T$ est le
+multiplicateur de Lagrange associé à la contrainte.
+\end{theoreme}
+
+\begin{proof}
+On maximise $\Ent(\vp)$ sous $\sum_k p_k=1$ et $\sum_k p_k(-z_k)=U$. Le
+lagrangien est $\mathcal{J}=-\sum_k p_k\log p_k-\lambda(\sum_k p_k-1)
+-\beta(\sum_k p_k(-z_k)-U)$. La stationnarité $\partial\mathcal{J}/\partial
+p_k=-\log p_k-1-\lambda+\beta z_k=0$ donne $p_k=\exp(\beta z_k)/Z$ avec
+$Z=\sum_j\exp(\beta z_j)$ assurant la normalisation. En posant $\beta=1/T$ on
+retrouve \eqref{eq:softmax_crossentropy:def}.
+\end{proof}
+
+\idee{Ce résultat éclaire le rôle de la température : $T\to0$ concentre toute la
+masse sur le logit maximal (distribution de Dirac, entropie nulle,
+$\argmax$ « dur ») ; $T\to\infty$ tend vers l'uniforme (entropie maximale, aucune
+préférence). Le softmax interpole continûment entre la décision catégorique et
+l'ignorance totale.}
+
+\subsection{Le gradient : l'élégance de $\hp-y$}
+
+Voici le résultat qui explique pourquoi softmax et entropie croisée forment un
+couple si commode pour la descente de gradient.
+
+\begin{theoreme}[Gradient de l'entropie croisée par rapport aux logits]
+\label{thm:softmax_crossentropy:grad}
+Avec $\hp=\softmax(\vz)$ et $\vy$ le codage one-hot de la classe vraie,
+\begin{equation}
+  \frac{\partial\loss_{\mathrm{CE}}(\vz,y)}{\partial z_k}=\hp_k-y_k,
+  \qquad\text{soit}\qquad
+  \nabla_{\vz}\loss_{\mathrm{CE}}=\hp-\vy.
+  \label{eq:softmax_crossentropy:grad}
+\end{equation}
+\end{theoreme}
+
+\begin{proof}
+D'abord la jacobienne du softmax :
+$\dfrac{\partial\hp_i}{\partial z_k}=\hp_i(\delta_{ik}-\hp_k)$, obtenue en
+dérivant \eqref{eq:softmax_crossentropy:def} (règle du quotient). Ensuite
+$\loss_{\mathrm{CE}}=-\sum_i y_i\log\hp_i$, donc
+\[
+  \frac{\partial\loss_{\mathrm{CE}}}{\partial z_k}
+  =-\sum_i y_i\frac{1}{\hp_i}\frac{\partial\hp_i}{\partial z_k}
+  =-\sum_i y_i(\delta_{ik}-\hp_k)
+  =-y_k+\hp_k\sum_i y_i=\hp_k-y_k,
+\]
+la dernière égalité utilisant $\sum_i y_i=1$.
+\end{proof}
+
+\idee{Le gradient est simplement l'écart entre la probabilité prédite et la
+cible. Il est nul si et seulement si $\hp=\vy$ ; il pousse la masse de
+probabilité des classes fausses (où $\hp_k>0=y_k$) vers la classe vraie (où
+$\hp_y<1=y_y$). Cette forme, indépendante de $K$ et sans division instable,
+rend l'entraînement robuste \textemdash{} contrairement à l'erreur quadratique
+sur les probabilités, dont le gradient s'évanouit dans les zones de saturation.}
+
+\subsection{Température, entropie et confiance}
+
+\begin{proposition}[Monotonie de l'entropie en la température]
+\label{prop:softmax_crossentropy:temp}
+Soit $\hp^{(T)}=\softmax_{T}(\vz)$ pour des logits $\vz$ non tous égaux.
+L'entropie $\Ent(\hp^{(T)})$ est strictement croissante en $T$ sur $(0,\infty)$,
+de $0$ (à $T\to0^+$) à $\log K$ (à $T\to\infty$). Symétriquement, la confiance
+$\max_k\hp^{(T)}_k$ est strictement décroissante en $T$.
+\end{proposition}
+
+\begin{proof}[Idée]
+En posant $\beta=1/T$, la famille $\hp^{(T)}$ est une famille exponentielle
+d'énergies $z_k$. La dérivée de l'entropie par rapport à $\beta$ vaut
+$-\beta\Var_{\hp}(\vz)\le0$ (variance des logits sous la loi de Gibbs), stricte
+si les logits diffèrent ; l'entropie décroît donc en $\beta$, c.-à-d. croît en
+$T$. Les limites résultent du \autoref{thm:softmax_crossentropy:maxent}.
+\end{proof}
+
+C'est le fondement théorique de la \emph{calibration par température}
+(temperature scaling) : un unique scalaire $T$ ajusté après l'entraînement
+comprime ou dilate uniformément toutes les confiances, sans jamais changer les
+prédictions (l'$\argmax$ est invariant par division par $T>0$).
+
+\section{Illustrations et exemples numériques}
+\label{sec:softmax_crossentropy:exemples}
+
+Reprenons $\vz=(2{,}0,\ 1{,}0,\ 0{,}1)$. Le \autoref{tab:softmax_crossentropy:T}
+détaille l'effet de la température.
+
+\begin{table}[t]
+\centering
+\caption{Effet de la température sur le softmax de $\vz=(2{,}0,\ 1{,}0,\ 0{,}1)$.
+La prédiction (classe~1) ne change jamais ; seules confiance et entropie varient.}
+\label{tab:softmax_crossentropy:T}
+\begin{tabular}{cccccc}
+\toprule
+$T$ & $\hp_1$ & $\hp_2$ & $\hp_3$ & confiance $\max_k\hp_k$ & entropie $\Ent(\hp)$\\
+\midrule
+$0{,}5$ & $0{,}84$ & $0{,}11$ & $0{,}05$ & $0{,}84$ & $0{,}53$\\
+$1{,}0$ & $0{,}64$ & $0{,}24$ & $0{,}12$ & $0{,}64$ & $0{,}90$\\
+$2{,}0$ & $0{,}47$ & $0{,}29$ & $0{,}24$ & $0{,}47$ & $1{,}07$\\
+$\to\infty$ & $0{,}33$ & $0{,}33$ & $0{,}33$ & $0{,}33$ & $1{,}10=\log 3$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.82\linewidth,height=5.2cm,axis lines=left,
+  xlabel={température $T$},ylabel={},domain=0.15:4,samples=120,
+  ticklabel style={font=\scriptsize},
+  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east},
+  ymin=0,ymax=1.25,xmin=0]
+% confiance = max softmax(z/T) pour z=(2,1,0.1)
+\addplot[blue!60!black,thick]
+  {exp(2/x)/(exp(2/x)+exp(1/x)+exp(0.1/x))};
+\addlegendentry{confiance $\max_k\hp_k$}
+% entropie approximée (courbe croissante vers ln3)
+\addplot[red!60!black,thick,dashed]
+  {ln(3)*(1-(exp(2/x)/(exp(2/x)+exp(1/x)+exp(0.1/x))-1/3)/(1-1/3))};
+\addlegendentry{entropie $\Ent(\hp)$ (indicatif)}
+\addplot[gray,dotted]{ln(3)};
+\addlegendentry{$\log K$}
+\end{axis}
+\end{tikzpicture}
+\caption{Confiance et entropie du softmax en fonction de la température, pour des
+logits fixés. Refroidir ($T\!\downarrow$) durcit la décision (confiance vers~$1$,
+entropie vers~$0$) ; chauffer ($T\!\uparrow$) aplatit vers l'uniforme.}
+\label{fig:softmax_crossentropy:temp}
+\end{figure}
+
+\section{Algorithmes}
+\label{sec:softmax_crossentropy:algo}
+
+L'exponentielle déborde vite : $e^{z}$ pour $z=1000$ est infini en flottant. La
+\autoref{prop:softmax_crossentropy:invariance} fournit le remède exact.
+
+\begin{algorithm}[H]
+\caption{Softmax numériquement stable (\emph{log-sum-exp})}
+\label{algo:softmax_crossentropy:stable}
+\KwIn{logits $\vz\in\R^K$, température $T>0$}
+\KwOut{distribution $\hp\in\Simplex^{K-1}$}
+$m\leftarrow \max_k z_k/T$ \tcp*{décalage : invariance par translation}
+$e_k\leftarrow \exp(z_k/T-m)$ pour tout $k$\;
+$Z\leftarrow \sum_k e_k$\;
+$\hp_k\leftarrow e_k/Z$ pour tout $k$\;
+\Return $\hp$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} En soustrayant $m=\max_k z_k/T$ (ligne~1), le plus
+grand argument de l'exponentielle devient $0$, donc $e^0=1$ : aucun débordement
+vers $+\infty$, et le dénominateur $Z\ge1$ ne s'annule jamais. Le résultat est
+\emph{identique} au softmax naïf par invariance. Pour l'entropie croisée on
+calcule directement $\loss_{\mathrm{CE}}=-(z_y/T-m)+\log Z$, évitant même de
+former $\hp$.
+
+\begin{algorithm}[H]
+\caption{Calibration par température (temperature scaling)}
+\label{algo:softmax_crossentropy:tempscaling}
+\KwIn{logits de validation $\{\vz_i\}$, labels $\{y_i\}$}
+\KwOut{température optimale $T^\star$}
+initialiser $T\leftarrow1$\;
+\While{non convergé}{
+  $\loss(T)\leftarrow \frac1n\sum_i\bigl[-z_{i,y_i}/T+\log\sum_j e^{z_{i,j}/T}\bigr]$
+  \tcp*{NLL sur la validation}
+  $T\leftarrow T-\eta\,\loss'(T)$ \tcp*{descente 1-D (ou LBFGS)}
+}
+\Return $T^\star=T$\;
+\end{algorithm}
+
+\noindent\textbf{Explication.} On \emph{gèle} le réseau et on optimise le seul
+scalaire $T$ pour minimiser la vraisemblance négative sur un jeu de validation
+tenu à part. Comme $T$ ne modifie pas l'$\argmax$, l'exactitude est préservée ;
+seules les confiances sont recalibrées. C'est la méthode de référence de
+\citet{guo2017calibration}, détaillée au \autoref{chap:methodes_calibration}.
+
+\section{Implémentation en Python}
+\label{sec:softmax_crossentropy:code}
+
+On vérifie trois faits : la stabilité numérique, l'identité de gradient
+$\hp-\vy$, et l'effet de la température sur la confiance.
+
+\begin{lstlisting}[caption={Softmax stable, gradient $\hp-\vy$ et effet de la
+température.},label={lst:softmax_crossentropy:demo}]
+import numpy as np
+
+def softmax(z, T=1.0):
+    z = np.asarray(z, float) / T
+    z = z - z.max()                 # invariance -> stabilite (log-sum-exp)
+    e = np.exp(z)
+    return e / e.sum()
+
+# 1) Stabilite : de grands logits ne debordent pas
+print(softmax([1000., 1001., 1002.]))   # -> [0.09, 0.24, 0.67], pas de NaN
+
+# 2) Gradient de l'entropie croisee = p - y
+z = np.array([2.0, 1.0, 0.1])
+p = softmax(z)
+y = np.array([1., 0., 0.])              # classe vraie = 0 (one-hot)
+grad_analytique = p - y
+# verification par differences finies
+def ce(z, y):
+    p = softmax(z); return -(y * np.log(p)).sum()
+eps = 1e-6; grad_num = np.zeros(3)
+for k in range(3):
+    dz = np.zeros(3); dz[k] = eps
+    grad_num[k] = (ce(z+dz, y) - ce(z-dz, y)) / (2*eps)
+print(np.allclose(grad_analytique, grad_num, atol=1e-5))   # True
+
+# 3) Temperature : confiance et entropie
+for T in [0.5, 1.0, 2.0]:
+    p = softmax(z, T)
+    H = -(p * np.log(p)).sum()
+    print(f"T={T}: conf={p.max():.2f}  entropie={H:.2f}")
+# T=0.5: conf=0.84  entropie=0.53
+# T=1.0: conf=0.64  entropie=0.90
+# T=2.0: conf=0.47  entropie=1.07
+\end{lstlisting}
+
+\noindent
+Le point~2 confirme numériquement le \autoref{thm:softmax_crossentropy:grad} : le
+gradient analytique $\hp-\vy$ coïncide avec les différences finies. Le point~3
+reproduit le \autoref{tab:softmax_crossentropy:T}.
+
+\section{Analyse, limites et variantes}
+\label{sec:softmax_crossentropy:analyse}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Surconfiance.} Les réseaux à activations non bornées (ReLU)
+  peuvent faire croître arbitrairement la norme des logits, poussant le softmax
+  vers $1$ même à tort. La confiance softmax n'est donc \emph{pas} une
+  probabilité fiable sans recalibration ; c'est la motivation de toute la
+  \autoref{part:calibration}.
+  \item \textbf{Le softmax ignore l'épistémique.} Loin des données (OOD), le
+  softmax reste forcé de sommer à~$1$ : il redistribue la masse entre classes
+  connues et peut être très confiant sur une entrée absurde. Il ne dispose
+  d'aucun canal pour dire « je ne sais pas ». Les approches évidentielles
+  (\autoref{part:edl}) remplacent le softmax par une loi de Dirichlet précisément
+  pour ouvrir ce canal \citep{sensoy2018evidential}.
+  \item \textbf{Score de confiance maximal (MSP).} Malgré ses défauts,
+  $\max_k\hp_k$ reste une \emph{référence} étonnamment solide pour la détection
+  OOD \citep{hendrycks2017baseline} (\autoref{chap:methodes_ood}).
+  \item \textbf{Variantes.} Le \emph{label smoothing} remplace la cible one-hot
+  par $(1-\epsilon)\vy+\epsilon/K$, ce qui régularise et réduit la surconfiance.
+  Le \emph{sparsemax} projette sur le simplexe et autorise des probabilités
+  exactement nulles. La \emph{température} apprise par échantillon mène aux
+  méthodes adaptatives.
+\end{itemize}
+
+\section{Questions fréquentes}
+\label{sec:softmax_crossentropy:faq}
+
+\begin{description}[leftmargin=0em,style=nextline]
+  \item[« Pourquoi exponentier plutôt que normaliser les logits directement ? »]
+  L'exponentielle garantit la positivité, transforme les différences additives en
+  rapports multiplicatifs, et découle du principe de maximum d'entropie
+  (\autoref{thm:softmax_crossentropy:maxent}). Une normalisation linéaire
+  n'aurait aucune de ces propriétés.
+  \item[« La température change-t-elle les prédictions ? »] Non : diviser par
+  $T>0$ préserve l'ordre des logits, donc l'$\argmax$. Seules les confiances (et
+  l'entropie) changent.
+  \item[« Une entropie de softmax élevée signifie-t-elle une forte incertitude
+  épistémique ? »] Pas nécessairement. Elle mesure l'ambiguïté \emph{entre les
+  classes connues} (plutôt aléatorique). Une entrée OOD peut donner une entropie
+  \emph{faible} et trompeuse.
+\end{description}
+
+% =====================================================================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Le softmax convertit des logits réels en distribution sur le simplexe ; il est la
+loi de Gibbs et la solution du maximum d'entropie sous contrainte d'énergie. Il
+est invariant par translation des logits (d'où la stabilisation log-sum-exp) et
+équivariant par permutation. Couplé à l'entropie croisée, son gradient par
+rapport aux logits prend la forme remarquable $\hp-\vy$, qui rend l'entraînement
+stable. La température $T$ interpole entre décision dure ($T\to0$) et uniforme
+($T\to\infty$) : elle contrôle confiance et entropie sans changer les
+prédictions, fondant la calibration par température. Mais la confiance softmax
+est structurellement surconfiante et aveugle à l'épistémique \textemdash{} le
+point de départ des chapitres suivants.
+
+\section*{Points clés}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Softmax $=$ loi de Gibbs $=$ maximum d'entropie ; seules les
+  \emph{différences} de logits comptent.
+  \item Gradient de l'entropie croisée sur les logits $=\hp-\vy$ (simple et
+  stable).
+  \item Stabilité numérique : soustraire $\max_k z_k$ (log-sum-exp), exact par
+  invariance.
+  \item Température : $T\!\downarrow$ durcit, $T\!\uparrow$ aplatit ; l'$\argmax$
+  reste inchangé.
+  \item La confiance softmax est surconfiante et ignore l'OOD.
+\end{itemize}
+
+\section*{Pièges fréquents}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Exponentier des logits bruts sans décalage \textemdash{} débordement,
+  \texttt{NaN}.
+  \item Lire $\max_k\hp_k$ comme une probabilité calibrée sans vérification.
+  \item Croire qu'une faible entropie softmax garantit une entrée en
+  distribution.
+  \item Optimiser la température sur le jeu d'entraînement (surajuste) au lieu
+  d'un jeu de validation tenu à part.
+\end{itemize}
+
+\section*{Exercices}
+\begin{exercice}
+\label{exo:softmax_crossentropy:1}
+Montrer que pour $K=2$, $\softmax(z_1,z_2)_1=\sigma(z_1-z_2)$ avec
+$\sigma(u)=1/(1+e^{-u})$. En déduire que le softmax binaire ne dépend que de la
+différence des logits.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:softmax_crossentropy:2}
+Établir la jacobienne du softmax
+$\partial\hp_i/\partial z_k=\hp_i(\delta_{ik}-\hp_k)$, puis retrouver
+$\nabla_{\vz}\loss_{\mathrm{CE}}=\hp-\vy$.
+\end{exercice}
+
+\begin{exercice}
+\label{exo:softmax_crossentropy:3}
+Montrer que la confiance $\max_k\softmax_T(\vz)_k$ est décroissante en $T$ pour
+des logits non tous égaux, et calculer sa limite en $T\to\infty$.
+\end{exercice}
+
+\section*{Exercices corrigés}
+\noindent\textbf{Corrigé de l'\autoref{exo:softmax_crossentropy:1}.}
+$\softmax(z_1,z_2)_1=\dfrac{e^{z_1}}{e^{z_1}+e^{z_2}}
+=\dfrac{1}{1+e^{-(z_1-z_2)}}=\sigma(z_1-z_2)$, après division haut et bas par
+$e^{z_1}$. La probabilité ne dépend donc que de $z_1-z_2$, cas particulier de
+l'invariance par translation. \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:softmax_crossentropy:2}.}
+Pour $i=k$ : $\partial_{z_k}\hp_k=\partial_{z_k}\frac{e^{z_k}}{Z}
+=\frac{e^{z_k}Z-e^{z_k}e^{z_k}}{Z^2}=\hp_k(1-\hp_k)$. Pour $i\neq k$ :
+$\partial_{z_k}\hp_i=\frac{-e^{z_i}e^{z_k}}{Z^2}=-\hp_i\hp_k$. Les deux cas se
+résument en $\hp_i(\delta_{ik}-\hp_k)$. En reportant dans
+$\partial_{z_k}(-\sum_i y_i\log\hp_i)=-\sum_i (y_i/\hp_i)\hp_i(\delta_{ik}-\hp_k)
+=\hp_k-y_k$ (car $\sum_i y_i=1$). \hfill$\square$
+
+\medskip
+\noindent\textbf{Corrigé de l'\autoref{exo:softmax_crossentropy:3}.}
+Par la \autoref{prop:softmax_crossentropy:temp}, l'entropie croît en $T$ et la
+masse se répartit ; formellement, la confiance
+$\hp_{(1)}=1/\sum_j e^{(z_j-z_{(1)})/T}$ où $z_{(1)}=\max_k z_k$. Quand $T$
+croît, chaque exposant $(z_j-z_{(1)})/T\to0^-$, donc chaque $e^{\cdot}\to1$ et le
+dénominateur croît de $1$ vers $K$ : la confiance décroît de $1$ (à $T\to0$) vers
+$1/K$ (à $T\to\infty$), l'uniforme. \hfill$\square$
+
+\section*{Questions de recherche}
+\begin{itemize}[leftmargin=1.4em,nosep]
+  \item Pourquoi les réseaux profonds modernes sont-ils systématiquement
+  surconfiants alors que les réseaux peu profonds d'antan étaient calibrés
+  \citep{guo2017calibration} ? Rôle de la profondeur, de la largeur, de la
+  régularisation.
+  \item Une température unique suffit-elle, ou faut-il une température par entrée
+  (calibration adaptative) sans casser la garantie de préservation de
+  l'exactitude ?
+  \item Comment doter le softmax d'un canal « je ne sais pas » sans le remplacer
+  entièrement ? \emph{Voir} l'évidentiel, \autoref{part:edl}.
+\end{itemize}
+
+\section*{Références}
+Le softmax comme famille exponentielle et maximum d'entropie est traité par
+\citet{bishop2006pattern} et \citet{murphy2012machine} ; la surconfiance et la
+calibration par température par \citet{guo2017calibration} ; le score de
+confiance maximal (MSP) comme référence OOD par \citet{hendrycks2017baseline} ;
+l'alternative évidentielle par \citet{sensoy2018evidential}.

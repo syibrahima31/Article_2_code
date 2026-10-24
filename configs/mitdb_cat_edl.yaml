@@ -1,0 +1,56 @@
+# CAT-Net-EDL — Convolution + Attention + Transformer hybrid + Evidential head
+# Conv stem (local inductive bias) -> Transformer encoder (global attention) -> EDL.
+# Le stem conv évite l'effondrement sur la classe majoritaire observé avec un ViT pur.
+
+model_type: "cat_edl"
+
+seed: 42
+device: "cpu"   # change en "cuda" sur Colab
+
+model:
+  input_length: 500
+  num_classes: 5
+  d_model: 128
+  n_heads: 4
+  n_layers: 4
+  ff_dim: 256
+  dropout: 0.1
+  bottleneck_size: 32   # compat (inutilisé)
+
+training:
+  epochs: 100
+  batch_size: 64
+  lr_start: 0.00005
+  lr_max: 0.00015        # 3e-4 -> effondrement irréversible epoch 5 sur certains seeds. 1.5e-4 = plus sûr.
+  weight_decay: 0.01
+  max_grad_norm: 0.5     # clip plus serré -> évite le pas qui fait tomber dans la solution tout-N
+  early_stopping_patience: 20
+  min_epochs_before_early_stop: 30
+  early_stopping_min_delta: 0.0005
+
+optimization:
+  weighted_sampler: true
+  warmup_epochs: 8        # montée tres douce -> evite le choc qui declenche l effondrement
+  focal_gamma: 2.0
+  label_smoothing: 0.05
+  mixup_prob: 0.2        # Mixup reduit : le bruit p=0.5 declenchait des effondrements
+  mixup_alpha: 0.2
+  tta_test: true
+  edl_evidence_cap: 20.0
+  edl_lambda_max: 0.05
+  edl_warmup_epochs: 10
+
+data:
+  dataset_type: "manifest"
+  manifest_root: "data/mitdb"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+
+ensemble:
+  n_members: 5
+  seeds: [42, 43, 44, 45, 46]
+
+output:
+  dir: "outputs/mitdb_cat_edl"

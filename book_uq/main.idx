@@ -1,0 +1,74 @@
+\indexentry{probabilités|hyperpage}{3}
+\indexentry{espace mesuré|hyperpage}{3}
+\indexentry{tribu|hyperpage}{3}
+\indexentry{mesure de probabilité|hyperpage}{3}
+\indexentry{variable aléatoire|hyperpage}{15}
+\indexentry{loi de probabilité|hyperpage}{15}
+\indexentry{fonction de répartition|hyperpage}{15}
+\indexentry{densité|hyperpage}{15}
+\indexentry{mesure image|hyperpage}{15}
+\indexentry{espérance|hyperpage}{25}
+\indexentry{variance|hyperpage}{25}
+\indexentry{covariance|hyperpage}{25}
+\indexentry{loi des grands nombres|hyperpage}{25}
+\indexentry{inégalité de Markov|hyperpage}{25}
+\indexentry{inégalité de Tchebychev|hyperpage}{25}
+\indexentry{inégalité de Jensen|hyperpage}{25}
+\indexentry{entropie|hyperpage}{35}
+\indexentry{entropie conditionnelle|hyperpage}{35}
+\indexentry{information mutuelle|hyperpage}{35}
+\indexentry{entropie croisée|hyperpage}{35}
+\indexentry{entropie différentielle|hyperpage}{35}
+\indexentry{divergence|hyperpage}{43}
+\indexentry{divergence de Kullback--Leibler|hyperpage}{43}
+\indexentry{Jensen--Shannon|hyperpage}{43}
+\indexentry{distance de Wasserstein|hyperpage}{43}
+\indexentry{transport optimal|hyperpage}{43}
+\indexentry{Pinsker|hyperpage}{43}
+\indexentry{vraisemblance|hyperpage}{51}
+\indexentry{maximum de vraisemblance|hyperpage}{51}
+\indexentry{MAP|hyperpage}{51}
+\indexentry{inférence bayésienne|hyperpage}{51}
+\indexentry{a priori conjugué|hyperpage}{51}
+\indexentry{Dirichlet!conjugaison|hyperpage}{51}
+\indexentry{classification probabiliste|hyperpage}{61}
+\indexentry{régression probabiliste|hyperpage}{61}
+\indexentry{risque|hyperpage}{61}
+\indexentry{biais-variance|hyperpage}{61}
+\indexentry{vraisemblance négative|hyperpage}{61}
+\indexentry{classifieur de Bayes|hyperpage}{61}
+\indexentry{softmax|hyperpage}{69}
+\indexentry{logits|hyperpage}{69}
+\indexentry{entropie croisée|hyperpage}{69}
+\indexentry{température|hyperpage}{69}
+\indexentry{surconfiance|hyperpage}{69}
+\indexentry{log-sum-exp|hyperpage}{69}
+\indexentry{score de confiance maximal|hyperpage}{69}
+\indexentry{calibration|hyperpage}{77}
+\indexentry{fiabilité|hyperpage}{77}
+\indexentry{diagramme de fiabilité|hyperpage}{77}
+\indexentry{score propre|hyperpage}{77}
+\indexentry{Brier|hyperpage}{77}
+\indexentry{netteté|hyperpage}{77}
+\indexentry{résolution|hyperpage}{77}
+\indexentry{ECE|hyperpage}{77}
+\indexentry{surconfiance|hyperpage}{77}
+\indexentry{incertitude|hyperpage}{89}
+\indexentry{taxonomie de l'incertitude|hyperpage}{91}
+\indexentry{ECE|hyperpage}{95}
+\indexentry{temperature scaling|hyperpage}{97}
+\indexentry{distribution shift|hyperpage}{101}
+\indexentry{détection OOD|hyperpage}{103}
+\indexentry{bayésien|hyperpage}{107}
+\indexentry{inférence variationnelle|hyperpage}{109}
+\indexentry{logique subjective|hyperpage}{113}
+\indexentry{Dirichlet|hyperpage}{115}
+\indexentry{Evidential Deep Learning|hyperpage}{117}
+\indexentry{prédiction conforme|hyperpage}{121}
+\indexentry{split conformal|hyperpage}{123}
+\indexentry{APS|hyperpage}{127}
+\indexentry{classification sélective|hyperpage}{129}
+\indexentry{conformal regression|hyperpage}{133}
+\indexentry{applications médicales|hyperpage}{137}
+\indexentry{MIT-BIH|hyperpage}{141}
+\indexentry{métriques|hyperpage}{143}

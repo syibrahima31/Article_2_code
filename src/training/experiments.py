@@ -67,6 +67,14 @@ class ExperimentConfig:
     ensemble_size: int
     output_dir: str
     checkpoint_dir: str
+    # Validation runs every epoch and only feeds model selection / early
+    # stopping, so it does not need the full test-time MC budget. 0 means
+    # "same as mc_passes" (legacy behaviour).
+    val_mc_passes: int = 0
+
+    @property
+    def effective_val_mc_passes(self) -> int:
+        return self.val_mc_passes if self.val_mc_passes > 0 else self.mc_passes
 
 
 @dataclass
@@ -184,11 +192,17 @@ def _compute_class_weights(loader: DataLoader, cfg: ExperimentConfig) -> torch.T
 
 
 def _build_model(name: str, model_cfg: dict[str, int | float], cfg: ExperimentConfig) -> torch.nn.Module:
+    # The backbone is shared by every uncertainty head: this is what makes the
+    # backbone x head grid a controlled comparison rather than a set of
+    # independent models.
+    backbone_type = str(model_cfg.get("backbone_type", "mlp"))
+
     if name in {"softmax", "deep_ensemble"}:
         return DeterministicSoftmaxModel(
             input_length=int(model_cfg["input_length"]),
             hidden_dim=int(model_cfg["hidden_dim"]),
             num_classes=int(model_cfg["num_classes"]),
+            backbone_type=backbone_type,
         )
     if name == "mc_dropout":
         return MCDropoutModel(
@@ -196,6 +210,7 @@ def _build_model(name: str, model_cfg: dict[str, int | float], cfg: ExperimentCo
             hidden_dim=int(model_cfg["hidden_dim"]),
             num_classes=int(model_cfg["num_classes"]),
             p=float(model_cfg.get("dropout", 0.2)),
+            backbone_type=backbone_type,
         )
     if name == "edl":
         return EDLOnlyModel(
@@ -203,12 +218,14 @@ def _build_model(name: str, model_cfg: dict[str, int | float], cfg: ExperimentCo
             hidden_dim=int(model_cfg["hidden_dim"]),
             num_classes=int(model_cfg["num_classes"]),
             evidence_cap=cfg.edl_evidence_cap if cfg.edl_evidence_cap > 0 else None,
+            backbone_type=backbone_type,
         )
     if name == "bnn":
         return BNNOnlyModel(
             input_length=int(model_cfg["input_length"]),
             hidden_dim=int(model_cfg["hidden_dim"]),
             num_classes=int(model_cfg["num_classes"]),
+            backbone_type=backbone_type,
         )
     if name == "hybrid":
         return HybridBNNEDLModel(
@@ -217,6 +234,7 @@ def _build_model(name: str, model_cfg: dict[str, int | float], cfg: ExperimentCo
             bayes_hidden_dim=int(model_cfg["bayes_hidden_dim"]),
             num_classes=int(model_cfg["num_classes"]),
             evidence_cap=cfg.edl_evidence_cap if cfg.edl_evidence_cap > 0 else None,
+            backbone_type=backbone_type,
         )
     raise ValueError(f"Unknown model name: {name}")
 
@@ -396,7 +414,7 @@ def _fit_single_model(
             optimizer.step()
             running += float(loss.detach())
 
-        y_val, p_val = _predict_probs(model, val_loader, model_name, cfg.device, cfg.mc_passes)
+        y_val, p_val = _predict_probs(model, val_loader, model_name, cfg.device, cfg.effective_val_mc_passes)
         val_metrics = aggregate_classification_metrics(y_val, p_val, cfg.num_classes)
         val_score = val_metrics["f1_macro"]
 
@@ -459,7 +477,7 @@ def _fit_single_model(
                 optimizer.step()
                 running += float(loss.detach())
 
-            y_val, p_val = _predict_probs(model, val_loader, model_name, cfg.device, cfg.mc_passes)
+            y_val, p_val = _predict_probs(model, val_loader, model_name, cfg.device, cfg.effective_val_mc_passes)
             val_metrics = aggregate_classification_metrics(y_val, p_val, cfg.num_classes)
             val_score = val_metrics["f1_macro"]
             avg_loss = running / max(1, len(train_loader))

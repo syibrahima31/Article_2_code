@@ -1,0 +1,623 @@
+% =====================================================================
+% CHAPITRE 2 — Le modèle hybride bayésien-évidentiel
+% État        : [RÉALISÉ]
+% Rédaction   : v1 le 25/09/2026 — refonte du camera-ready CARI 2026
+% Source      : Article 2 — Hybrid Bayesian-Evidential (CARI 2026, accepté)
+% Fichier src : papers/02_cari2026_hybrid/camera_ready/main.tex
+% Code        : src/models/hybrid_model.py, bayesian_layers.py, edl_head.py
+% Config      : configs/mitdb_article.yaml
+% Répond à    : construit l'objet dont les chap. 4-6 interrogent la validité
+% Écart plan  : le plan v6 annonce un « encodeur convolutif » ; l'Article 2
+%               utilise en réalité une dorsale MLP (500→256→256), choix
+%               délibéré pour neutraliser le facteur architectural. Les
+%               dorsales convolutives arrivent au chapitre 3.
+% Chiffres    : tous repris du camera-ready et vérifiés contre
+%               outputs/identifiability/retrospective_diagnostic.csv
+% =====================================================================
+\chapter{Le modèle hybride bayésien-évidentiel}
+\chaptermark{Le modèle hybride bayésien-évidentiel}
+\label{chap:hybride}
+
+Le chapitre précédent a laissé une question en suspens : les deux familles de
+quantification d'incertitude --- bayésienne sur les poids, évidentielle sur la
+sortie --- ne mesurent pas la même chose, et rien n'interdit de les superposer.
+Ce chapitre construit cet objet et l'évalue. Il reprend l'Article~2 de la
+thèse~\cite{sy2026hybrid}, accepté à CARI~2026.
+
+Il faut dire d'emblée ce que ce chapitre établit et ce qu'il ne fait que poser.
+Il établit, sous un protocole contrôlé, qu'un modèle hybride améliore le
+compromis global de fiabilité par rapport à cinq références. Il \emph{pose}, en
+revanche, que la dispersion produite par le canal bayésien mesure l'incertitude
+épistémique et que celle produite par la tête évidentielle mesure l'incertitude
+aléatoire. Cette seconde proposition est une hypothèse d'interprétation, héritée
+de la littérature et reconduite ici ; le chapitre~\ref{chap:identifiabilite} la
+met à l'épreuve et la réfute sur ces mêmes modèles. Le présent chapitre est donc
+à lire comme la construction d'un objet, non comme la validation de sa lecture.
+
+\section{Architecture}
+\label{sec:archi-hybride}
+
+\subsection{Une dorsale délibérément pauvre}
+
+Tous les modèles comparés dans ce chapitre partagent la même dorsale : un
+perceptron multicouche appliqué au segment brut, de dimension $L = 500$, suivi de
+deux couches linéaires avec activation ReLU vers une représentation de dimension
+$H = 256$.
+
+Ce choix demande d'être justifié, car il va contre la pratique courante en
+classification ECG, qui emploie des dorsales convolutives. Il est délibéré : la
+question posée n'est pas \emph{quelle architecture classe le mieux}, mais
+\emph{quel mécanisme d'incertitude produit la sortie la plus fiable}. Une dorsale
+riche introduirait un facteur confondant --- une différence observée pourrait
+venir de l'encodeur autant que de la tête. En fixant la dorsale, toute différence
+mesurée devient attribuable au seul mécanisme d'incertitude. Le
+chapitre~\ref{chap:benchmark} lève ensuite cette restriction en croisant huit
+dorsales, dont les convolutives, avec les mêmes têtes ; c'est là, et non ici, que
+se juge la dépendance des conclusions à l'architecture.
+
+\subsection{Projection bayésienne variationnelle}
+
+La représentation $h \in \mathbb{R}^{256}$ traverse ensuite une couche linéaire
+bayésienne vers $\mathbb{R}^{128}$. Les poids n'y sont plus des paramètres mais
+des variables aléatoires, munies d'une postérieure variationnelle gaussienne
+factorisée $q_\phi(w) = \mathcal{N}(\mu, \sigma^2)$ et échantillonnées par
+reparamétrisation~\cite{blundell2015weight} :
+\begin{equation}
+\label{eq:reparam}
+w = \mu + \sigma \odot \varepsilon, \qquad \varepsilon \sim \mathcal{N}(0, I),
+\qquad \sigma = \log(1 + e^{\rho}).
+\end{equation}
+La paramétrisation par $\rho$ garantit $\sigma > 0$ sans contrainte explicite.
+L'a priori est isotrope, $p(w) = \mathcal{N}(0, \sigma_0^2 I)$ avec
+$\sigma_0 = 1$, et la divergence entre postérieure et a priori admet une forme
+close :
+\begin{equation}
+\label{eq:kl-close}
+\KL\big(q_\phi \,\|\, p\big) \;=\; \frac{1}{2} \sum_j
+  \left( \frac{\sigma_j^2 + \mu_j^2}{\sigma_0^2} - 1
+       + \log \frac{\sigma_0^2}{\sigma_j^2 + \epsilon} \right).
+\end{equation}
+Deux détails d'implémentation méritent d'être consignés, car le
+chapitre~\ref{chap:identifiabilite} y revient : $\rho$ est initialisé
+uniformément à $-4$, soit $\sigma \approx 0{,}018$, et le modèle ne comporte
+\emph{qu'une seule} couche bayésienne. Tout le canal épistémique du modèle
+transite donc par $128 \times 256$ poids initialisés à une dispersion très
+faible devant celle de l'a priori.
+
+\subsection{Tête évidentielle de Dirichlet}
+
+La sortie de la couche bayésienne, après activation, alimente une tête
+évidentielle qui produit les paramètres d'une loi de Dirichlet sur les $C = 5$
+classes~\cite{sensoy2018evidential}. Trois opérations élémentaires suffisent :
+\begin{align}
+\label{eq:edl-chain}
+e_k &= \mathrm{softplus}(z_k) = \log(1 + e^{z_k}) \;\geq\; 0, \\
+\alpha_k &= e_k + 1, \qquad S = \sum_{c=1}^{C} \alpha_c, \qquad
+\hat{p}_k = \frac{\alpha_k}{S}.
+\end{align}
+Le softplus force la preuve $e_k$ à être positive ; le décalage unitaire fait de
+$\alpha$ un paramètre de Dirichlet valide qui dégénère vers la croyance uniforme
+quand la preuve s'annule ($e_k = 0 \Rightarrow \alpha_k = 1$) ; et $\hat{p}_k$
+est la moyenne de cette Dirichlet. La masse totale $S$ agit comme une masse de
+confiance, et son insuffisance se lit directement :
+\begin{equation}
+\label{eq:vacuity}
+\Unc_{\mathrm{vac}} \;=\; \frac{C}{S} \;=\; \frac{C}{\sum_c \alpha_c} \;\in\; (0, 1],
+\end{equation}
+quantité maximale quand aucune preuve n'est accumulée. La preuve est en outre
+écrêtée à $20$, garde-fou contre la divergence de $S$ sur les classes
+majoritaires.
+
+\section{Objectif d'apprentissage}
+
+\subsection{Les trois termes}
+
+Le modèle est entraîné sous une perte composite à trois termes :
+\begin{equation}
+\label{eq:perte-hybride}
+\mathcal{L}_{\mathrm{hyb}} \;=\;
+  \lambda_{\mathrm{cls}} \, \mathcal{L}_{\mathrm{cls}}
+  \;+\; \lambda_{\mathrm{edl}} \, \mathcal{L}_{\mathrm{edl}}
+  \;+\; \beta \, \KL\big(q_\phi(w) \,\|\, p(w)\big).
+\end{equation}
+Le terme $\mathcal{L}_{\mathrm{cls}}$ est une entropie croisée pondérée --- lissage
+d'étiquettes à $0{,}02$, poids inversement proportionnels à la fréquence de classe
+et plafonnés à $5$. Il est \emph{identique pour tous les modèles comparés}, y
+compris les références : c'est ce qui garantit que les écarts observés
+proviennent des termes d'incertitude ajoutés et non d'une supervision asymétrique.
+Le terme $\mathcal{L}_{\mathrm{edl}}$ est l'ajustement quadratique moyen sous la
+Dirichlet, augmenté d'un régularisateur de variance. Le troisième est la
+divergence~\eqref{eq:kl-close}, pondérée par $\beta$.
+
+Les objectifs des références s'obtiennent en retirant des termes
+de~\eqref{eq:perte-hybride} : $\lambda_{\mathrm{cls}} \mathcal{L}_{\mathrm{cls}}$
+seul pour softmax, MC-dropout et chaque membre de l'ensemble ; plus
+$\lambda_{\mathrm{edl}} \mathcal{L}_{\mathrm{edl}}$ pour EDL ; plus
+$\beta \KL$ pour le bayésien. L'emboîtement est exact, ce qui rend l'ablation de
+la section~\ref{sec:ablation} interprétable.
+
+\subsection{Programmation des coefficients}
+
+Les trois coefficients ne sont pas normalisés et ne forment pas une combinaison
+convexe : les termes vivent sur des échelles différentes, et les contraindre à
+sommer à un lierait la force discriminative et la force de régularisation. Chacun
+suit un calendrier linéaire explicite sur les $T = 90$ époques (80 d'entraînement
+principal, 10 d'affinage) :
+\begin{itemize}
+\item $\lambda_{\mathrm{cls}}$ est interpolé de $1{,}2$ à $2{,}0$ --- la
+  discrimination est progressivement accentuée ;
+\item $\lambda_{\mathrm{edl}}$ est interpolé de $0{,}8$ à $0{,}4$ --- la mise en
+  forme évidentielle est la plus forte au début, puis se relâche à mesure que le
+  classifieur s'affûte ; le terme de variance interne suit le chemin inverse, de
+  $0{,}2$ à $1{,}0$ ;
+\item $\beta$ est maintenu à zéro pendant $5$ époques, puis monte linéairement
+  jusqu'à $\beta_{\max} = 10^{-3}$ sur $15$ époques.
+\end{itemize}
+
+\subsection{Quel terme peut dominer ?}
+\label{sec:domination}
+
+Cette question n'est pas un détail de réglage, et c'est pourquoi elle est traitée
+ici plutôt qu'en annexe. Avec $\beta_{\max} = 10^{-3}$ et une divergence de
+l'ordre de $10^1$ à $10^2$ sommée sur la couche bayésienne, la contribution
+pondérée $\beta \KL$ reste une à deux décades sous les termes d'ajustement aux
+données pendant tout l'entraînement. Le terme bayésien agit donc comme un
+régularisateur de complexité léger, non comme un moteur de l'optimisation.
+
+C'est un choix défendable du point de vue de la performance --- il évite que la
+régularisation n'écrase l'apprentissage --- et il faut en voir la contrepartie.
+Si rien ne pousse la postérieure à s'écarter de son initialisation, rien ne
+garantit non plus qu'elle apprenne quoi que ce soit des données : une postérieure
+restée à $\sigma \approx 0{,}018$ produit une dispersion nulle, donc une
+incertitude épistémique nulle, sans que la perte ne s'en plaigne. Le canal
+épistémique peut ainsi être silencieux \emph{par construction du calendrier},
+et non par absence d'ignorance. Le chapitre~\ref{chap:identifiabilite} montre
+que c'est exactement ce qui se produit sur quatre graines sur cinq.
+
+\section{Décomposition de l'incertitude prédictive}
+\label{sec:decompo-hybride}
+
+Le modèle fournit trois quantités que la lecture usuelle attribue à trois sources
+distinctes. L'incertitude \emph{épistémique} $\Uep$ est estimée par la variabilité
+des prédictions sous échantillonnage des poids bayésiens, c'est-à-dire par le
+terme d'information mutuelle de l'équation~\eqref{eq:decomposition} du
+chapitre~\ref{chap:cadre}, approché par $T = 30$ passes. L'incertitude
+\emph{aléatoire} $\Ual$ est estimée par l'entropie moyenne de la Dirichlet
+conditionnelle, soit l'ambiguïté qui subsiste une fois les poids fixés. La
+\emph{vacuité} $\Unc_{\mathrm{vac}}$ de l'équation~\eqref{eq:vacuity} mesure pour
+sa part la carence de preuve, et signale les entrées atypiques.
+
+Il faut être précis sur le statut de cette attribution. Elle est cohérente :
+chaque quantité est bien définie et calculable. Elle est \emph{postulée} : rien,
+dans la construction ci-dessus, n'établit que la dispersion issue des poids
+corresponde à l'ignorance du modèle plutôt qu'à un artefact du calendrier de
+$\beta$, ni que l'entropie de la Dirichlet corresponde au bruit plutôt qu'à
+l'écrêtage de la preuve. C'est la difficulté annoncée en
+section~\ref{sec:presuppose} du chapitre précédent, et c'est ce que la
+section~\ref{sec:limites-ch2} reprend à la lumière des résultats.
+
+\section{Protocole expérimental}
+\label{sec:protocole-ch2}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{ch2_methodologie.png}
+\caption[Vue d'ensemble du protocole]{Vue d'ensemble du protocole. Le modèle
+hybride superpose une composante bayésienne sur les poids et une tête
+évidentielle en sortie, et il est évalué sur trois axes --- exactitude en
+distribution, calibration, détection hors distribution --- sous dorsale,
+partitions et budget partagés. Les trois facteurs du bas (graines, calendrier
+d'entraînement, pondération des termes de perte) sont ceux dont la
+section~\ref{sec:variabilite-ch2} montre qu'ils pèsent autant que le choix de
+méthode. Figure reprise de l'Article~2~\cite{sy2026hybrid}.}
+\label{fig:methodo-ch2}
+\end{figure}
+
+\subsection{Données et découpage}
+
+Les expériences portent sur la base MIT-BIH~\cite{moody2001impact,goldberger2000physiobank},
+segmentée à fenêtre fixe de $500$ échantillons sur la première dérivation. Après
+prétraitement, le corpus compte $48$ enregistrements et $109\,543$ segments. Les
+étiquettes suivent la convention AAMI~\cite{aami2008ec57} : N, S, V, F, Q.
+
+Le tableau~\ref{tab:classes-ch2} donne la distribution globale, dont on retient
+surtout le déséquilibre : la classe N représente à elle seule $82{,}7$~\% du
+corpus, et la classe F moins de $1$~\%. Ce déséquilibre n'est pas un défaut du
+jeu de données mais une propriété du phénomène ; il gouverne une bonne part des
+résultats de la section~\ref{sec:resultats-ch2}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Distribution des classes AAMI sur MIT-BIH après segmentation, et
+répartition entre partitions. La classe Q est retirée de l'entraînement et de la
+validation : elle constitue à elle seule la partition hors distribution.}
+\label{tab:classes-ch2}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \textbf{N} & \textbf{S} & \textbf{V} & \textbf{F} & \textbf{Q} & \textbf{Total} \\
+\midrule
+Corpus & $90\,559$ & $2\,780$ & $7\,233$ & $802$ & $8\,169$ & $109\,543$ \\
+Proportion & $82{,}67$~\% & $2{,}54$~\% & $6{,}60$~\% & $0{,}73$~\% & $7{,}46$~\% & $100$~\% \\
+\midrule
+Entraînement & $63\,183$ & $2\,343$ & $5\,419$ & $789$ & $0$ & $71\,734$ \\
+Validation & $13\,698$ & $207$ & $1\,384$ & $11$ & $0$ & $15\,300$ \\
+Test en distribution & $13\,678$ & $230$ & $430$ & $2$ & $0$ & $14\,340$ \\
+Test hors distribution & $0$ & $0$ & $0$ & $0$ & $8\,169$ & $8\,169$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Découpage par enregistrement, et sa faille.}
+Le découpage est fait \emph{par enregistrement} et non par battement : les
+$48$ enregistrements sont répartis en $29$ pour l'entraînement, $8$ pour la
+validation et $11$ pour le test en distribution, sans intersection. Aucun
+battement d'un enregistrement de test n'apparaît donc à l'entraînement. Cette
+précaution, recommandée depuis longtemps sur
+MIT-BIH~\cite{dechazal2004automatic}, est loin d'être universelle dans la
+littérature ECG, et elle explique une part de l'écart entre les exactitudes
+rapportées ici et les valeurs supérieures à $0{,}98$ que l'on trouve couramment
+publiées.
+
+Il faut cependant être exact sur ce que cette disjonction garantit, car
+\emph{enregistrement} et \emph{patient} ne coïncident pas tout à fait sur
+MIT-BIH. Les enregistrements $201$ et $202$ proviennent du même sujet --- le fait
+est établi au chapitre~\ref{chap:benchmark} à partir des en-têtes de la base, et
+non de sa documentation --- et le découpage employé ici place $202$ en validation
+et $201$ en test. La disjonction est donc stricte au niveau de l'enregistrement,
+mais un sujet est à cheval entre validation et test. Deux remarques s'imposent.
+D'une part la contamination ne touche pas l'entraînement : ni $201$ ni $202$ n'y
+figure, et les résultats de la section~\ref{sec:resultats-ch2} ne sont pas
+entachés d'une fuite entraînement/test. D'autre part elle relie bien la sélection
+de modèle --- l'arrêt anticipé se fait sur la validation --- à l'évaluation, ce
+qui interdit de qualifier ce protocole d'inter-patients sans réserve. Le
+chapitre~\ref{chap:benchmark} documente la correction et en chiffre l'effet ; le
+chapitre~\ref{chap:garanties} montre que la même question, posée cette fois sur
+l'ensemble de \emph{calibration} conforme, a des conséquences bien plus lourdes
+encore.
+
+\subsection{Le protocole hors distribution, et sa portée}
+
+La détection hors distribution est évaluée par \emph{classe exclue} : la classe Q
+n'apparaît ni à l'entraînement, ni en validation, ni au test en distribution, et
+constitue seule la partition hors distribution. Le dispositif est contrôlé et
+reproductible, ce qui est sa vertu.
+
+Sa portée est étroite, ce qu'il faut énoncer plutôt que laisser deviner. Une
+classe exclue n'est pas un décalage de population, ni une dérive instrumentale,
+ni une corruption du signal. Les trois régimes que la
+section~\ref{sec:chaine} du chapitre~\ref{chap:cadre} a isolés --- placement
+d'électrodes, impédance de contact, mouvement --- ne sont pas testés ici. Toutes
+les conclusions hors distribution de ce chapitre sont donc bornées à ce cadre, et
+le protocole d'artéfacts qui les étendrait est celui, encore à implémenter, du
+chapitre~\ref{chap:garanties}.
+
+\subsection{Références, budget et reproductibilité}
+
+Le modèle hybride est comparé à cinq références, toutes entraînées sur la même
+dorsale, les mêmes partitions et le même budget : \texttt{softmax}
+(déterministe), \texttt{mc\_dropout} ($30$ passes avec dropout actif à
+l'inférence)~\cite{gal2016dropout}, \texttt{deep\_ensemble} ($5$
+membres)~\cite{lakshminarayanan2017simple}, \texttt{edl} (tête évidentielle
+seule)~\cite{sensoy2018evidential} et \texttt{bnn} (couche bayésienne
+seule)~\cite{blundell2015weight}.
+
+Chaque configuration est répétée sur cinq graines ($42$ à $46$), et les résultats
+sont rapportés en moyenne $\pm$ écart-type. Ce point n'est pas cosmétique : la
+sensibilité à l'initialisation des modèles pilotés par l'incertitude est connue,
+et la section~\ref{sec:variabilite-ch2} montre qu'elle est ici du même ordre que
+les écarts entre méthodes. Les hyperparamètres partagés figurent au
+tableau~\ref{tab:hyper-ch2}. L'ensemble tourne sur processeur (Apple~M1), piloté
+par un unique fichier de configuration.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Hyperparamètres partagés (\texttt{configs/mitdb\_article.yaml}).}
+\label{tab:hyper-ch2}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} & \textbf{Paramètre} & \textbf{Valeur} \\
+\midrule
+Graines & $42$--$46$ & $\beta_{\max}$ & $10^{-3}$ \\
+Époques & $80 + 10$ & Préchauffage $\beta$ & $15$ époques \\
+Lot & $128$ & Phase 1 (sans $\KL$) & $5$ époques \\
+Pas d'apprentissage & $8 \times 10^{-4}$ & Passes MC & $30$ \\
+Décroissance des poids & $10^{-4}$ & Membres d'ensemble & $5$ \\
+Lissage d'étiquettes & $0{,}02$ & Plafond de preuve & $20$ \\
+Poids de classe & oui (plafond $5$) & Dimension bayésienne & $256 \to 128$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Résultats et comparaison}
+\label{sec:resultats-ch2}
+
+\subsection{Performance en distribution et calibration}
+
+Le tableau~\ref{tab:id-ch2} rapporte l'exactitude, le F1 macro, le score de Brier
+et l'ECE à $15$ intervalles.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}\footnotesize
+\caption{Classification en distribution et calibration ($n = 5$ graines,
+moyenne $\pm$ écart-type). Meilleure valeur par colonne en gras.}
+\label{tab:id-ch2}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Modèle} & \textbf{Exactitude} $\uparrow$ & \textbf{F1 macro} $\uparrow$
+  & \textbf{Brier} $\downarrow$ & \textbf{ECE} $\downarrow$ \\
+\midrule
+\texttt{softmax} & $0{,}8997 \pm 0{,}0103$ & $0{,}4216 \pm 0{,}0117$ & $0{,}2185 \pm 0{,}0212$ & $0{,}2152 \pm 0{,}0124$ \\
+\texttt{mc\_dropout} & $0{,}8405 \pm 0{,}0449$ & $0{,}3805 \pm 0{,}0343$ & $0{,}2985 \pm 0{,}0638$ & $0{,}2047 \pm 0{,}0046$ \\
+\texttt{deep\_ensemble} & $0{,}8989 \pm 0{,}0065$ & $0{,}4265 \pm 0{,}0039$ & $0{,}2172 \pm 0{,}0117$ & $0{,}2174 \pm 0{,}0057$ \\
+\texttt{edl} & $0{,}8344 \pm 0{,}0642$ & $0{,}3537 \pm 0{,}0313$ & $0{,}2586 \pm 0{,}0822$ & $\mathbf{0{,}1104 \pm 0{,}0319}$ \\
+\texttt{bnn} & $0{,}8633 \pm 0{,}0313$ & $0{,}3939 \pm 0{,}0266$ & $0{,}2822 \pm 0{,}0539$ & $0{,}2302 \pm 0{,}0182$ \\
+\textbf{hybride} & $\mathbf{0{,}9327 \pm 0{,}0254}$ & $\mathbf{0{,}4390 \pm 0{,}0264}$ & $\mathbf{0{,}1282 \pm 0{,}0346}$ & $0{,}1334 \pm 0{,}0140$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le modèle hybride domine en exactitude ($+0{,}0330$ sur \texttt{softmax}), en F1
+macro ($+0{,}0125$ sur \texttt{deep\_ensemble}) et en score de Brier. Il ne
+domine pas en ECE, où \texttt{edl} conserve l'avantage. Cette dissociation mérite
+d'être relevée plutôt que lissée : elle illustre le point avancé en
+section~\ref{sec:metriques} du chapitre~\ref{chap:cadre}, à savoir que ces
+métriques ne mesurent pas la même facette de la fiabilité probabiliste. L'ECE
+évalue l'alignement confiance/exactitude par intervalles, le Brier pénalise
+l'erreur probabiliste globale ; un modèle peut améliorer l'un en dégradant
+l'autre. Conclure d'un seul scalaire serait une erreur de méthode.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}{0.32\linewidth}
+  \includegraphics[width=\linewidth]{ch2_reliability_softmax.png}
+  \caption{\texttt{softmax}}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\linewidth}
+  \includegraphics[width=\linewidth]{ch2_reliability_bnn.png}
+  \caption{\texttt{bnn}}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\linewidth}
+  \includegraphics[width=\linewidth]{ch2_reliability_hybrid.png}
+  \caption{hybride}
+\end{subfigure}
+\caption[Diagrammes de fiabilité]{Diagrammes de fiabilité (graine $42$, à titre
+d'illustration). Une mise en garde de lecture s'impose : ces diagrammes sont
+dominés par les intervalles de forte confiance, très peuplés, et masquent les
+intervalles peu peuplés. Une courbe visuellement proche de la diagonale n'est
+donc pas nécessairement mieux calibrée --- ce sont les valeurs du
+tableau~\ref{tab:id-ch2}, et non l'impression visuelle, qui font foi. Figures
+reprises de l'Article~2~\cite{sy2026hybrid}.}
+\label{fig:fiabilite-ch2}
+\end{figure}
+
+\subsection{Prédiction sélective et détection hors distribution}
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{2.2pt}\footnotesize
+\caption{Prédiction sélective et détection hors distribution ($n = 5$ graines,
+moyennes ; les écarts-types figurent au tableau~\ref{tab:graines-ch2} pour le
+modèle hybride). SelAcc est l'exactitude sélective à $0{,}8$ de couverture ;
+TNR@95 est le taux de vrais négatifs hors distribution au seuil retenant
+$95$~\% des entrées en distribution.}
+\label{tab:ood-ch2}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Modèle} & \textbf{AURC}$\downarrow$ & \textbf{SelAcc}$\uparrow$
+  & \textbf{AUROC}$_{\text{err}}\uparrow$ & \textbf{AUROC}$_{\text{OOD}}\uparrow$
+  & \textbf{AUPR}$_{\text{OOD}}\uparrow$ & \textbf{TNR@95}$\uparrow$ \\
+\midrule
+\texttt{softmax} & $0{,}0897$ & $0{,}9456$ & $0{,}6919$ & $0{,}3808$ & $0{,}3566$ & $0{,}0223$ \\
+\texttt{mc\_dropout} & $0{,}1323$ & $0{,}8962$ & $0{,}6888$ & $0{,}3353$ & $0{,}3071$ & $0{,}0097$ \\
+\texttt{deep\_ensemble} & $0{,}0772$ & $0{,}9481$ & $0{,}7274$ & $0{,}3719$ & $0{,}3389$ & $0{,}0245$ \\
+\texttt{edl} & $0{,}0656$ & $0{,}8983$ & $0{,}8132$ & $0{,}5344$ & $0{,}3897$ & $0{,}0452$ \\
+\texttt{bnn} & $0{,}1124$ & $0{,}9107$ & $0{,}6962$ & $0{,}3903$ & $0{,}3470$ & $0{,}0094$ \\
+\textbf{hybride} & $\mathbf{0{,}0149}$ & $\mathbf{0{,}9805}$ & $\mathbf{0{,}8778}$ & $\mathbf{0{,}6037}$ & $\mathbf{0{,}4519}$ & $\mathbf{0{,}0873}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:ood-ch2} est celui où l'écart est le plus net : l'AURC du
+modèle hybride est inférieure d'un facteur quatre à celle de la meilleure
+référence, et l'exactitude sélective atteint $0{,}9805$. Autrement dit, quand on
+autorise le modèle à s'abstenir sur les $20$~\% d'entrées les moins sûres, il se
+trompe très rarement sur le reste. C'est la propriété la plus directement
+exploitable en triage.
+
+Les gains hors distribution demandent plus de prudence. Relativement à
+\texttt{edl}, la référence la plus compétitive sur cet axe, les écarts moyens
+appariés sont de $+0{,}0692$ en AUROC, intervalle de confiance à $95$~\%
+$[-0{,}0951;\ +0{,}2335]$, et de $+0{,}0622$ en AUPR, intervalle
+$[+0{,}0016;\ +0{,}1227]$. \emph{Le premier intervalle contient zéro.} Avec cinq
+graines, la puissance statistique est faible, et la lecture défendable est celle
+d'un avantage agrégé prometteur, non d'une supériorité établie.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{ch2_ood_roc_hybrid.png}
+  \caption{hybride}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{ch2_ood_roc_bnn.png}
+  \caption{\texttt{bnn}}
+\end{subfigure}
+\caption[Courbes ROC hors distribution]{Courbes ROC de détection hors
+distribution (graine $42$). Le protocole reste celui de la classe exclue, dont
+la section~\ref{sec:protocole-ch2} rappelle qu'il ne couvre ni le décalage de
+population, ni la dérive instrumentale --- et que le
+chapitre~\ref{chap:benchmark} montrera biaisé par un changement de dérivation.
+Figures reprises de l'Article~2~\cite{sy2026hybrid}.}
+\label{fig:ood-ch2}
+\end{figure}
+
+\subsection{Variabilité inter-graines}
+\label{sec:variabilite-ch2}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Variabilité du modèle hybride selon la graine.}
+\label{tab:graines-ch2}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Graine} & $42$ & $43$ & $44$ & $45$ & $46$ \\
+\midrule
+Exactitude & $0{,}9540$ & $0{,}9559$ & $0{,}9146$ & $0{,}9410$ & $0{,}8981$ \\
+F1 macro & $0{,}4586$ & $0{,}4738$ & $0{,}4210$ & $0{,}4313$ & $0{,}4104$ \\
+AUROC$_{\text{OOD}}$ & $0{,}6572$ & $0{,}7049$ & $0{,}5830$ & $0{,}7280$ & $0{,}3453$ \\
+AUPR$_{\text{OOD}}$ & $0{,}4877$ & $0{,}5007$ & $0{,}4292$ & $0{,}5226$ & $0{,}3193$ \\
+TNR@95 & $0{,}0000$ & $0{,}0000$ & $0{,}0000$ & $0{,}4367$ & $0{,}0000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:graines-ch2} est le plus instructif du chapitre. La graine
+$46$ est franchement défavorable : son AUROC hors distribution, $0{,}3453$, est
+inférieure au hasard, alors que la moyenne sur cinq graines vaut $0{,}6037$. La
+colonne TNR@95 est plus frappante encore : quatre graines sur cinq donnent
+exactement zéro, et la moyenne de $0{,}0873$ tient entièrement à la graine $45$.
+Rapporter cette moyenne sans sa dispersion serait trompeur.
+
+On peut avancer plusieurs mécanismes plausibles --- convergence vers un minimum
+local défavorable à la séparation, sensibilité du compromis entre
+$\lambda_{\mathrm{cls}}$, $\lambda_{\mathrm{edl}}$ et $\beta$ à l'initialisation,
+interaction antagoniste entre régularisation variationnelle et objectif
+évidentiel --- sans qu'aucun ne soit établi ici. Ce qui est établi, c'est qu'un
+déploiement ne peut pas se fonder sur la moyenne seule.
+
+\subsection{Ablation des composants}
+\label{sec:ablation}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Ablation des composants (graine $42$, lecture qualitative). Les deux
+composants optimisent des objectifs différents.}
+\label{tab:ablation-ch2}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Variante} & \textbf{Bayes} & \textbf{EDL} & $\KL$ & \textbf{F1 macro} & \textbf{AUROC}$_{\text{OOD}}$ \\
+\midrule
+EDL seul & & \checkmark & & $0{,}3679$ & $0{,}7371$ \\
+Bayésien seul & \checkmark & & \checkmark & $\mathbf{0{,}5417}$ & $0{,}4894$ \\
+Hybride complet & \checkmark & \checkmark & \checkmark & $0{,}3820$ & $\mathbf{0{,}8230}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'ablation livre la lecture mécanistique du chapitre : le composant bayésien sert
+surtout la discrimination en distribution, le composant évidentiel surtout la
+séparation hors distribution, et l'hybride est un compromis qui ne maximise
+aucune des deux colonnes mais améliore l'équilibre. C'est une conclusion utile et
+il faut en mesurer la limite : elle porte sur une seule graine, et la
+section~\ref{sec:variabilite-ch2} vient de montrer qu'une graine ne suffit pas.
+De fait, le classement s'inverse entre échelles --- sur la graine $42$ le
+bayésien seul obtient un meilleur F1 macro ($0{,}5417$) que l'hybride
+($0{,}3820$), alors que sur l'agrégat des cinq graines l'hybride
+($0{,}4390 \pm 0{,}0264$) dépasse la référence bayésienne
+($0{,}3939 \pm 0{,}0266$).
+
+\subsection{Le prix de la prudence : la classe S}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Précision, rappel et F1 par classe (graine $42$), modèle bayésien seul
+contre modèle hybride. La classe F ne compte que $2$ exemples au test : aucune
+inférence stable n'y est possible.}
+\label{tab:parclasse-ch2}
+\begin{tabular}{@{}llcccr@{}}
+\toprule
+\textbf{Modèle} & \textbf{Classe} & \textbf{Précision} & \textbf{Rappel} & \textbf{F1} & \textbf{Effectif} \\
+\midrule
+\texttt{bnn} & N & $0{,}9873$ & $0{,}9899$ & $0{,}9886$ & $13\,678$ \\
+\texttt{bnn} & S & $0{,}5274$ & $0{,}3348$ & $0{,}4096$ & $230$ \\
+\texttt{bnn} & V & $0{,}7442$ & $0{,}8256$ & $0{,}7828$ & $430$ \\
+\texttt{bnn} & F & $0{,}0000$ & $0{,}0000$ & $0{,}0000$ & $2$ \\
+\addlinespace
+hybride & N & $0{,}9754$ & $0{,}9769$ & $0{,}9761$ & $13\,678$ \\
+hybride & S & $0{,}0241$ & $0{,}0087$ & $0{,}0128$ & $230$ \\
+hybride & V & $0{,}4819$ & $0{,}6186$ & $0{,}5418$ & $430$ \\
+hybride & F & $0{,}0000$ & $0{,}0000$ & $0{,}0000$ & $2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le tableau~\ref{tab:parclasse-ch2} donne au chapitre son résultat le plus
+inconfortable, et le plus important. Sur la graine $42$, le rappel de la classe~S
+tombe de $0{,}3348$ pour le modèle bayésien à $0{,}0087$ pour l'hybride : le
+modèle ne reconnaît pratiquement plus les battements supraventriculaires.
+
+Le mécanisme est la prudence évidentielle elle-même. Pour une classe rare et
+morphologiquement ambiguë comme S --- $230$ exemples au test, facilement confondue
+avec N --- la tête évidentielle accumule peu de preuve, de sorte que $\hat{p}$ est
+tiré vers la Dirichlet uniforme puis, sous l'a priori de classe dominant, vers la
+classe majoritaire N. Le terme $\KL$ renforce ce mouvement en décourageant les
+configurations de poids tranchées. L'effet net est que les battements S limites
+sont absorbés par N.
+
+Ce qu'il faut voir, c'est que cette absorption \emph{améliore} les indicateurs de
+sécurité globaux --- AURC, exactitude sélective, séparation hors distribution ---
+précisément en refusant de s'engager sur les cas minoritaires les plus durs. Le
+modèle achète sa fiabilité agrégée avec la sensibilité sur la classe où le risque
+clinique est élevé. La supervision est pourtant déjà partiellement rééquilibrée
+par les poids inverses de fréquence plafonnés à $5$, et l'effondrement persiste :
+il pointe donc vers le mécanisme de prudence, non vers la seule rareté.
+
+C'est ce compromis, mesuré ici sur une classe, que le
+chapitre~\ref{chap:garanties} reprend sous forme de garantie explicite : plutôt
+que d'espérer qu'un modèle prudent protège les sous-groupes, on exige une
+couverture par groupe et on mesure ce qu'elle coûte en abstentions. La classe~S
+y reparaît, et avec les mêmes difficultés.
+
+\section{Limites}
+\label{sec:limites-ch2}
+
+\paragraph{Un seul jeu de données.}
+Tous les résultats reposent sur MIT-BIH. Aucune affirmation de généralisation
+n'est soutenable avant l'intégration de PTB-XL, inscrite au
+chapitre~\ref{chap:benchmark}.
+
+\paragraph{Un protocole hors distribution étroit.}
+La classe exclue ne couvre ni le décalage de population, ni la dérive
+instrumentale, ni les artéfacts de mesure de la section~\ref{sec:chaine}.
+
+\paragraph{Une instabilité résiduelle assumée.}
+La graine $46$ et la colonne TNR@95 du tableau~\ref{tab:graines-ch2} interdisent
+de présenter les gains comme acquis. La question opérationnelle qui en découle
+--- quel seuil minimal par graine exiger avant un usage clinique supervisé ? ---
+reste ouverte.
+
+\paragraph{Un effondrement sur la classe minoritaire la plus critique.}
+Documenté ci-dessus, et non résolu à ce stade.
+
+\paragraph{Et surtout : une décomposition postulée, non vérifiée.}
+Ce chapitre a construit un modèle qui sépare formellement deux canaux
+d'incertitude, et a interprété leurs sorties comme épistémique et aléatoire. Il
+n'a rien démontré de tel. La section~\ref{sec:domination} a même identifié le
+mécanisme par lequel cette interprétation pourrait être vide : un terme $\beta\KL$
+maintenu une à deux décades sous les termes d'ajustement laisse la postérieure
+libre de ne pas apprendre.
+
+Le chapitre~\ref{chap:identifiabilite} applique aux cinq points de contrôle
+produits ici un diagnostic d'identifiabilité, et le verdict tombe sur les cinq :
+\emph{non identifiable}. Le rapport $\sigma_q/\sigma_p$ vaut $0{,}028$ pour les
+graines $42$, $43$ et $45$ --- une postérieure effondrée, à peine écartée de son
+initialisation à $0{,}018$ ---, $0{,}918$ pour la graine $44$ --- une postérieure
+ramenée sur l'a priori, qui ne porte donc aucune information venue des données
+---, et $0{,}392$ pour la graine $46$. La part épistémique de l'incertitude
+totale tombe à $0{,}003$ sur les trois premières. Aucun des résultats des
+tableaux~\ref{tab:id-ch2} à~\ref{tab:parclasse-ch2} ne laissait présager cela :
+c'est la démonstration, sur mes propres travaux, de l'angle mort décrit en
+section~\ref{sec:angle-mort}.
+
+Ce chapitre reste donc valide comme construction d'un objet et comme comparaison
+sous protocole contrôlé. Il cesse de l'être dès qu'on lit ses sorties comme une
+mesure séparée de deux incertitudes. C'est cette lecture, et elle seule, que la
+suite du manuscrit retire.

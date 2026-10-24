@@ -54,3 +54,18 @@ article_hybrid_mitdb_ieee.pdf
 
 # Local wheelhouse (offline install artifacts)
 wheelhouse/
+
+# Archives et instantanés d'upload (volumineux, non versionnés)
+archive/
+*.zip
+
+# Sorties de compilation du manuscrit
+thesis/main.pdf
+thesis/*.bcf
+thesis/*.xml
+
+# Documents administratifs et personnels (RIB, reçus, certificats, comité) : jamais versionnés
+papers/*/admin/
+thesis/comite/
+*.HEIC
+.claude/

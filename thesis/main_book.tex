@@ -1,0 +1,99 @@
+% =====================================================================
+%  Manuscrit de thèse — Ibrahima Sy
+%  Analyse des signaux ECG par intelligence artificielle pour la fiabilité
+%  clinique : modélisation de l'incertitude et prise en compte des variations
+%  induites par les comorbidités MCV–MNT
+%  Titre et structure alignés sur plan/PlanTheseECG_ISy_v6.tex (23/09/2026)
+%
+%  Compilation :  latexmk -pdf main.tex
+%  Structure    :  un fichier par chapitre dans chapters/
+% =====================================================================
+\documentclass[11pt,a4paper,twoside,openright]{book}
+
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,inner=3cm,outer=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\addbibresource{bib/references.bib}
+
+\tolerance=1500
+\emergencystretch=1.5em
+
+% --- Placement des flottants : évite les pages étirées quand un tableau
+%     monopolise le haut de page (boîtes verticales sous-remplies) ---
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.70}
+\renewcommand{\textfraction}{0.15}
+\renewcommand{\floatpagefraction}{0.70}
+% Pages à hauteur variable plutôt qu'étirées (usage courant en thèse)
+\raggedbottom
+
+% --- Environnements mathématiques ---
+\theoremstyle{plain}
+\newtheorem{theorem}{Théorème}[chapter]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemme}
+\newtheorem{corollary}[theorem]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Définition}
+\newtheorem{assumption}[theorem]{Hypothèse}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remarque}
+
+% --- Notations récurrentes de la thèse ---
+\newcommand{\Unc}{\mathcal{U}}              % incertitude totale
+\newcommand{\Uep}{\Unc_{\mathrm{ep}}}       % épistémique
+\newcommand{\Ual}{\Unc_{\mathrm{al}}}       % aléatoire
+\newcommand{\Ucf}{\Unc_{\mathrm{cf}}}       % conflit inter-modalités (Chap. 6)
+\newcommand{\Dir}{\mathrm{Dir}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+
+\title{Analyse des signaux ECG par intelligence artificielle pour la
+       fiabilité clinique : modélisation de l'incertitude et prise en compte
+       des variations induites par les comorbidités MCV--MNT\\[0.6em]
+       \large\emph{Quand la décomposition de l'incertitude est-elle fiable,
+       et que peut-on garantir en son absence ?}}
+\author{Ibrahima Sy}
+\date{}
+
+\begin{document}
+
+\frontmatter
+\maketitle
+\input{frontmatter/resume}
+\tableofcontents
+
+\mainmatter
+
+% --- Partie I : socle (acquis) ---
+\input{chapters/ch1_cadre}
+\input{chapters/ch2_modele_hybride}
+\input{chapters/ch3_benchmark}
+
+% --- Partie II : cœur théorique (contributions nouvelles) ---
+\input{chapters/ch4_identifiabilite}
+\input{chapters/ch5_garanties}
+\input{chapters/ch6_conflit_modalites}
+
+% --- Partie III : bilan ---
+\input{chapters/ch7_synthese}
+
+\backmatter
+\printbibliography[heading=bibintoc,title={Bibliographie}]
+
+\end{document}

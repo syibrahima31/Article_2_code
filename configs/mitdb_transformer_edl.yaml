@@ -1,0 +1,60 @@
+# Transformer-EDL — ECG arrhythmia classification on MIT-BIH
+# Patch-embedding Transformer encoder + Evidential Deep Learning head.
+
+model_type: "transformer_edl"
+
+seed: 42
+device: "cpu"   # change en "cuda" sur Colab
+
+model:
+  input_length: 500
+  num_classes: 5
+  # Transformer backbone
+  patch_size: 10      # 500 / 10 = 50 patches
+  d_model: 128
+  n_heads: 4
+  n_layers: 4
+  ff_dim: 256
+  dropout: 0.1
+  # kept for compatibility with InceptionTime configs (unused here)
+  bottleneck_size: 32
+
+training:
+  epochs: 100
+  batch_size: 64
+  lr_start: 0.0001       # warmup part de 1e-4
+  lr_max: 0.0003         # warmup monte jusqu'à 3e-4 (Transformers : LR prudent)
+  weight_decay: 0.01     # weight decay utile pour les Transformers
+  max_grad_norm: 1.0
+  early_stopping_patience: 20
+  min_epochs_before_early_stop: 30
+  early_stopping_min_delta: 0.0005
+
+optimization:
+  weighted_sampler: true
+  warmup_epochs: 10       # warmup plus long pour stabiliser l'attention
+  focal_gamma: 2.0        # (ignoré en mode EDL)
+  label_smoothing: 0.05   # (ignoré en mode EDL)
+  mixup_prob: 0.5
+  mixup_alpha: 0.2
+  tta_test: true
+
+  # Paramètres EDL
+  edl_evidence_cap: 20.0
+  edl_lambda_max: 0.05
+  edl_warmup_epochs: 10
+
+data:
+  dataset_type: "manifest"
+  manifest_root: "data/mitdb"
+  train_manifest: "train_manifest.csv"
+  val_manifest: "val_manifest.csv"
+  test_manifest: "test_manifest.csv"
+  ood_manifest: "ood_manifest.csv"
+
+ensemble:
+  n_members: 5
+  seeds: [42, 43, 44, 45, 46]
+
+output:
+  dir: "outputs/mitdb_transformer_edl"

@@ -1,0 +1,627 @@
+\documentclass[conference]{IEEEtran}
+
+% ==================================================================
+%  ARTICLE 6 — Identifiability of the epistemic/aleatoric
+%  decomposition in hybrid Bayesian--evidential models.
+%
+%  STATUS OF THE NUMBERS IN THIS DRAFT
+%    All reported figures are REAL and reproducible:
+%      Sec. V-A  synthetic sweep  -> outputs/identifiability/sweep/
+%                   python -m scripts.run_identifiability sweep \
+%                       --levels 0 0.25 0.5 0.75 1.0 --seeds 42 43 44 --epochs 40
+%      Sec. V-B  retrospective    -> outputs/identifiability/retrospective_diagnostic.csv
+%                   python -m scripts.run_identifiability retro
+%      figures/   -> python -m scripts.make_identifiability_figures
+%
+%  OPEN BEFORE SUBMISSION
+%    (1) ANTERIORITY — SETTLED (22 Sep 2026). arXiv 2606.10777 is Hoarau,
+%        "Can we trust our models? Epistemic calibration in second-order
+%        classification" (9 Jun 2026). It does NOT pre-empt this paper: binary
+%        classification, a second-order distribution taken as given, no hybrid
+%        two-channel model, no interventional protocol, no retrospective audit
+%        of trained checkpoints. It is now cited and positioned in Sec. II
+%        (paragraph "Calibrating the epistemic estimate, versus attributing
+%        it"), together with Jurgens et al. ICML'24 on evidential faithfulness.
+%    (2) Proposition 1 is stated and used as an operational definition; the
+%        formal sufficiency proof is the remaining theoretical step (see the
+%        documented fallback in thesis/README.md: empirical characterisation,
+%        announced as such — which is what this draft does).
+%    (3) PTB-XL replication of Sec. V-B is not done (single-dataset limitation).
+% ==================================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[protrusion=true,expansion=true]{microtype}
+
+\newcommand{\Rbb}{\mathbb{R}}
+\newcommand{\Uep}{U_{\mathrm{ep}}}
+\newcommand{\Udist}{U_{\mathrm{dist}}}
+\newcommand{\Ual}{U_{\mathrm{al}}}
+\newcommand{\Dir}{\mathrm{Dir}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\Ex}{\mathbb{E}}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+
+\title{When Does the Epistemic--Aleatoric Decomposition Hold?\\
+Identifiability in Hybrid Bayesian--Evidential Models}
+
+\author{
+\IEEEauthorblockN{Ibrahima Sy}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  \textit{Institut Sup\'erieur d'Informatique (ISI)}\\
+  Dakar, Senegal\\
+  ibsy@groupeisi.com}
+\and
+\IEEEauthorblockN{Ndeye Fatou Ngom}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  Thies, Senegal}
+\and
+\IEEEauthorblockN{Cheikh H.\,T.\ Cherif Ndiaye}
+\IEEEauthorblockA{
+  \textit{CRISIN'2D/LTISI Laboratory}\\
+  \textit{Ecole Polytechnique de Thies}\\
+  Thies, Senegal}
+\and
+\IEEEauthorblockN{Alassane Mbaye}
+\IEEEauthorblockA{
+  \textit{Universit\'e Cheikh Anta Diop (UCAD)}\\
+  Dakar, Senegal}
+\and
+\IEEEauthorblockN{Pape Guirane Ndiaye}
+\IEEEauthorblockA{
+  \textit{H\^opital G\'en\'eral Idrissa Pouye (HOGIP)}\\
+  Dakar, Senegal}
+\and
+\IEEEauthorblockN{Bamba Diop}
+\IEEEauthorblockA{
+  \textit{H\^opital G\'en\'eral Idrissa Pouye (HOGIP)}\\
+  Dakar, Senegal}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Hybrid models that place a Bayesian posterior over the weights of an evidential
+network are increasingly used to report \emph{separate} epistemic and aleatoric
+uncertainties, and clinical proposals increasingly act on that separation.
+We show the separation is not, in general, recoverable from data. Writing the
+predictive entropy of such a model as an exact three-way sum, we find
+\emph{two} epistemic channels---weight-posterior spread and evidential
+vacuity---feeding one observable quantity, so no property of the predictive
+distribution distinguishes them. We make identifiability operational by
+defining it as the response of each channel to interventions that move one
+uncertainty at a time, and we supply an executable diagnostic that tests it.
+On a synthetic benchmark where the aleatoric uncertainty is known in closed
+form and the epistemic level is set by the sample size, the ground truth is
+cleanly separable (response selectivity $0.999$), but the fitted hybrid is not:
+its aleatoric channel responds to the \emph{epistemic} intervention with slope
+$0.307$ against $0.419$ for its own cause (selectivity $0.577$), while its
+weight channel is inert. Applied retrospectively to five published
+Bayesian--evidential ECG classifiers trained on MIT-BIH, the diagnostic rejects
+the decomposition for all five, by two distinct mechanisms: in three seeds the
+variational posterior has collapsed to a point mass, and in the others it has
+been pulled back onto the prior. The reported ``epistemic uncertainty'' carries
+between $0.03\%$ and $2.8\%$ of the predictive entropy. We argue that a
+decomposition claim should be accompanied by this diagnostic, and that
+distribution-free coverage guarantees---which do not depend on the
+decomposition being correct---are the appropriate fallback when it fails.
+\end{abstract}
+
+\begin{IEEEkeywords}
+uncertainty quantification, identifiability, evidential deep learning, Bayesian
+neural networks, epistemic uncertainty, aleatoric uncertainty, ECG
+classification, posterior collapse
+\end{IEEEkeywords}
+
+% ─────────────────────────────────────────────────────────────────
+\section{Introduction}
+\label{sec:intro}
+% ─────────────────────────────────────────────────────────────────
+
+\IEEEPARstart{T}{he} split of predictive uncertainty into an epistemic part,
+reducible with more data, and an aleatoric part, irreducible noise, is the
+organising idea of modern uncertainty quantification \cite{hullermeier2021aleatoric,kendall2017uncertainties}.
+It is also increasingly \emph{actionable}: the two parts are meant to trigger
+different responses---collect more data, or defer to a human. In clinical ECG
+triage, this is precisely the promise being made, and a growing family of
+\emph{hybrid} models supports it architecturally by combining a Bayesian
+posterior over weights \cite{blundell2015weight} with an evidential Dirichlet
+head \cite{sensoy2018evidential}, the former nominally carrying epistemic
+uncertainty and the latter aleatoric uncertainty.
+
+This paper asks whether that reading survives contact with the data. Our
+starting point is structural. Expanding the predictive entropy of a hybrid model
+gives an exact three-way decomposition in which \emph{two} of the three terms
+are epistemic in character: the disagreement among Dirichlet means across weight
+samples, and the flatness of each individual Dirichlet. Both quantify ``the
+model does not know''; both are summed into the same predictive entropy. The
+question of which one is responsible for an observed uncertainty is therefore
+not answerable from the predictive distribution alone---the definition of a
+non-identifiable decomposition.
+
+The existing literature has established that second-order learners do not, in
+general, recover the epistemic quantity they are trained to represent
+\cite{bengs2022pitfalls,bengs2023secondorder}, that the standard
+entropy-based measures behave in ways that are hard to justify axiomatically
+\cite{wimmer2023quantifying}, and, empirically, that disentanglement benchmarks
+are largely failed by current methods \cite{mucsanyi2024benchmarking}. Those
+results concern single-mechanism models. The hybrid case---two mechanisms, one
+observable---has not been analysed, and no procedure exists for asking of a
+\emph{given trained model} whether its decomposition means anything. That gap is
+what this paper addresses. Our contributions are:
+
+\begin{enumerate}
+  \item \textbf{An exact three-way decomposition} of the predictive entropy of a
+  hybrid Bayesian--evidential model (Sec.~\ref{sec:decomposition}), which makes
+  the two competing epistemic channels explicit rather than implicit.
+  \item \textbf{An operational definition of identifiability} (Sec.~\ref{sec:identifiability}) in
+  terms of the response of each channel to interventions that move one
+  uncertainty at a time, together with a scalar criterion---the condition number
+  of the response matrix---that turns the definition into a test.
+  \item \textbf{An executable diagnostic} (Sec.~\ref{sec:diagnostic}) in two
+  forms: interventional, when a controlled generator is available, and
+  retrospective, requiring only a trained checkpoint and a test set, so it can
+  be applied to models that already exist.
+  \item \textbf{Evidence that the decomposition fails} both on a synthetic
+  benchmark with known ground truth and on five previously published ECG
+  hybrids (Sec.~\ref{sec:experiments}), with the two failure mechanisms
+  identified.
+\end{enumerate}
+
+We stress what is \emph{not} claimed. We do not prove sufficient conditions for
+identifiability; Proposition~\ref{prop:identifiability} states the criterion we
+adopt and use, and the formal converse remains open. The contribution is a
+characterisation and a test, announced as such.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Related Work}
+\label{sec:related}
+% ─────────────────────────────────────────────────────────────────
+
+\paragraph{Decomposing predictive uncertainty}
+Depeweg \textit{et al.} \cite{depeweg2018decomposition} popularised the
+mutual-information split of predictive entropy for Bayesian networks, which
+underlies most subsequent practice. Wimmer \textit{et al.}
+\cite{wimmer2023quantifying} question whether conditional entropy and mutual
+information are appropriate measures at all, showing they violate properties one
+would want of an uncertainty measure. Our decomposition
+(Sec.~\ref{sec:decomposition}) is of the same family, and we adopt it not
+because it is axiomatically ideal but because it is the one hybrid models
+implicitly report; the identifiability failure we demonstrate is a property of
+the model, not an artefact of the measure.
+
+\paragraph{Limits of second-order learners}
+Bengs \textit{et al.} \cite{bengs2022pitfalls} show that minimising a loss over
+second-order predictions does not incentivise faithful epistemic uncertainty,
+and follow up with a negative result for second-order scoring rules
+\cite{bengs2023secondorder}. Kopetzki \textit{et al.}
+\cite{kopetzki2021evaluating} find Dirichlet-based models fragile under
+perturbation, and J\"urgens \textit{et al.} \cite{jurgens2024faithful} ask of
+evidential deep learning specifically whether the epistemic uncertainty it
+reports is faithful, and answer in the negative. Mucs\'anyi \textit{et al.} \cite{mucsanyi2024benchmarking} report
+that, benchmarked on tasks designed to need one uncertainty and not the other,
+current estimators are barely distinguishable from each other. These results
+concern models with a single uncertainty mechanism. The hybrid architecture
+introduces a second mechanism aimed at the \emph{same} quantity, which is a
+different and, we argue, sharper failure: not that the epistemic estimate is
+poor, but that it is not defined by the data.
+
+\paragraph{Calibrating the epistemic estimate, versus attributing it}
+A concurrent line of work asks whether the \emph{magnitude} of a reported
+epistemic uncertainty is correct. Hoarau \cite{hoarau2026epistemic} calls a
+second-order predictor epistemically calibrated when the variance it announces
+equals the expected squared error, around the true conditional probability, of
+the first-order predictions it induces, and proves that under that identity the
+spread carries no information about the label beyond its mean. The criterion is
+stated for binary classification, and for a second-order distribution taken as
+given whatever mechanism produced it; it is therefore orthogonal to ours.
+Epistemic calibration constrains \emph{how much} epistemic uncertainty is
+announced; identifiability asks \emph{which mechanism} announced it when two of
+them feed one observable. A hybrid may satisfy the first and fail the second, a
+correct total saying nothing about its attribution.
+
+\paragraph{Evidential and hybrid models}
+Sensoy \textit{et al.} \cite{sensoy2018evidential} predict Dirichlet parameters
+directly; Malinin and Gales \cite{malinin2018prior} and Charpentier \textit{et
+al.} \cite{charpentier2020posterior} refine the prior-network view. Combining
+these with variational weight posteriors \cite{blundell2015weight} yields the
+hybrid family studied here. The literature reports the two components
+separately as a matter of course; to our knowledge, whether they are separately
+determined has not been asked.
+
+\paragraph{Posterior collapse}
+The degeneracy we observe retrospectively is a known pathology in variational
+inference \cite{blei2017variational}, familiar from variational autoencoders as
+KL vanishing \cite{bowman2016generating}. Its consequence for \emph{uncertainty
+reporting}---that a collapsed posterior silently reroutes epistemic uncertainty
+into a different channel rather than producing an obvious failure---appears not
+to have been noted.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Two Epistemic Channels, One Observable}
+\label{sec:decomposition}
+% ─────────────────────────────────────────────────────────────────
+
+\subsection{Setting}
+
+A hybrid Bayesian--evidential classifier over $C$ classes maps an input
+$x \in \Rbb^L$ to non-negative evidence via a network whose weights $w$ carry a
+variational posterior $q(w)$. For a weight draw $w^{(m)} \sim q$, the head
+returns $\alpha^{(m)}(x) \in \Rbb_{>0}^C$, defining a Dirichlet
+$\Dir(\alpha^{(m)})$ over the class simplex, with mean
+$p^{(m)} = \alpha^{(m)} / S^{(m)}$, $S^{(m)} = \sum_c \alpha_c^{(m)}$. The
+predictive distribution averages over $M$ draws,
+$\bar p = \tfrac{1}{M}\sum_m p^{(m)}$.
+
+\subsection{The decomposition}
+
+Adding and subtracting the two intermediate expectations gives an exact,
+term-by-term non-negative decomposition of the predictive entropy:
+\begin{equation}
+\label{eq:decomposition}
+\underbrace{H[\bar p]}_{\text{total}}
+= \underbrace{H[\bar p] - \Ex_m H[p^{(m)}]}_{\Uep}
++ \underbrace{\Ex_m H[p^{(m)}] - \Ex_m \Ex_{\pi} H[\pi]}_{\Udist}
++ \underbrace{\Ex_m \Ex_{\pi} H[\pi]}_{\Ual},
+\end{equation}
+where the inner expectation is over $\pi \sim \Dir(\alpha^{(m)})$ and admits the
+closed form
+\begin{equation}
+\label{eq:dirichlet_entropy}
+\Ex_{\pi\sim\Dir(\alpha)} H[\pi]
+= \psi(S+1) - \sum_{k} \frac{\alpha_k}{S}\,\psi(\alpha_k+1),
+\end{equation}
+with $\psi$ the digamma function. Non-negativity of $\Uep$ and $\Udist$ follows
+from Jensen's inequality applied to the concave entropy, at the outer and inner
+expectation respectively.
+
+The three terms have distinct readings. $\Ual$ is the entropy of a typical
+sampled categorical distribution: irreducible noise. $\Uep$ is the mutual
+information between the label and the weights: disagreement \emph{between} weight
+draws. $\Udist$ is the spread of each individual Dirichlet around its own mean:
+low evidence, the classical evidential vacuity.
+
+\subsection{Why this is a problem}
+
+$\Uep$ and $\Udist$ both answer ``the model does not know'', by different
+mechanisms, and \eqref{eq:decomposition} sums them into a single observable
+$H[\bar p]$. Two models can therefore produce the same predictive distribution
+on every input while attributing that uncertainty entirely differently: one with
+a broad weight posterior and sharp Dirichlets, the other with a point-mass
+posterior and flat Dirichlets. Nothing in $\bar p$ separates them.
+
+This is not a statement about estimation error. It is the observation that the
+map from (weight-posterior spread, evidence level) to the predictive
+distribution is not injective, so the inverse problem---which of the two caused
+this uncertainty?---is ill-posed without further constraints. Whether training
+data supplies such constraints is an empirical question, and the rest of the
+paper answers it.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Identifiability, Made Operational}
+\label{sec:identifiability}
+% ─────────────────────────────────────────────────────────────────
+
+Since the channels are not separated by the predictive distribution, they can
+only be separated by how they \emph{respond to causes}. This suggests an
+interventional definition.
+
+\begin{definition}[Uncertainty interventions]
+\label{def:interventions}
+Let $\mathcal{D}(e,a)$ be a family of data-generating processes indexed by an
+epistemic level $e \in [0,1]$ and an aleatoric level $a \in [0,1]$, such that
+increasing $a$ raises the Bayes-optimal conditional entropy $H[p(y \mid x)]$
+while leaving the sample complexity unchanged, and increasing $e$ reduces the
+information available to the learner while leaving $H[p(y \mid x)]$ unchanged.
+\end{definition}
+
+Definition~\ref{def:interventions} is realisable: Sec.~\ref{sec:diagnostic}
+constructs such a family, and Sec.~\ref{sec:experiments} verifies empirically
+that the ground truth obeys it (the true conditional entropy responds to $a$
+with slope $1.287$ and to $e$ with slope $0.001$).
+
+\begin{definition}[Response matrix]
+\label{def:response}
+For a model fitted on $\mathcal{D}(e,a)$, let $J \in \Rbb^{3\times 2}$ collect
+the least-squares slopes of the mean channel values $(\Uep, \Udist, \Ual)$
+regressed on $(e,a)$. Pooling the two epistemic rows, let
+$\tilde J \in \Rbb^{2\times2}$ have rows $(\Uep + \Udist)$ and $\Ual$, each
+rescaled to unit norm, and let $\kappa = \operatorname{cond}(\tilde J)$.
+\end{definition}
+
+Row normalisation is what makes $\kappa$ meaningful: it removes the magnitude of
+each channel and keeps only the \emph{direction in cause space} that the channel
+responds to. Two channels driven by orthogonal causes give $\kappa = 1$; two
+channels driven by the same mixture of causes give $\kappa \to \infty$,
+regardless of how large or small either channel is.
+
+\begin{proposition}[Operational identifiability criterion]
+\label{prop:identifiability}
+The decomposition \eqref{eq:decomposition} realised by a fitted model is
+\emph{identifiable on $\mathcal{D}$} if (i) $\kappa$ is close to $1$, and (ii)
+each pooled channel is selective for its own cause, i.e.
+$|\tilde J_{11}| / (|\tilde J_{11}|+|\tilde J_{12}|)$ and
+$|\tilde J_{22}| / (|\tilde J_{21}|+|\tilde J_{22}|)$ both exceed $1/2$ by a
+margin. We use thresholds $\kappa \le 5$ and selectivity $\ge 0.6$ throughout.
+\end{proposition}
+
+We adopt Proposition~\ref{prop:identifiability} as a definition and use it as a
+falsification device: a model that fails it does not admit a meaningful
+decomposition on $\mathcal{D}$. We do not claim the converse, and establishing
+sufficient conditions under which passing the test guarantees recovery of the
+true decomposition is the principal theoretical question left open.
+
+\subsection{The retrospective case}
+
+Interventions require a controlled generator, which an already-trained ECG model
+does not have. For that case we fall back on \emph{necessary} conditions, whose
+violation is sufficient to reject the decomposition:
+
+\begin{itemize}
+  \item \textbf{Posterior collapse.} If the variational posterior standard
+  deviation $\sigma_q$ has contracted far below the prior
+  ($\sigma_q/\sigma_p < 0.05$), the weight channel is structurally unable to
+  express uncertainty and any $\Uep$ reported is numerical residue.
+  \item \textbf{Posterior at the prior.} If instead $\sigma_q/\sigma_p > 0.8$,
+  the KL term has dominated the fit and the posterior carries no information
+  \emph{from the data}: the channel reports prior noise.
+  \item \textbf{Unstructured posterior.} An informative posterior is uncertain
+  about different weights to different degrees. If the coefficient of variation
+  of $\sigma_q$ across a layer falls below $0.05$, the layer has one effective
+  degree of freedom and its ``uncertainty'' is a global scalar.
+  \item \textbf{Channel entanglement.} If $\Uep$ and $\Udist$ are near-perfectly
+  rank-correlated across inputs ($|\rho_s| > 0.9$), they are one channel
+  reported twice.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────
+\section{The Diagnostic}
+\label{sec:diagnostic}
+% ─────────────────────────────────────────────────────────────────
+
+\subsection{A generator with separately controlled uncertainties}
+\label{sub:generator}
+
+Validating a decomposition on real data is circular: the ground truth is the
+quantity under test. We therefore construct $\mathcal{D}(e,a)$ explicitly. Each
+class $k$ owns a prototype beat $\mu_k \in \Rbb^{L}$ built from Gaussian bumps
+standing in for the P, QRS and T deflections, and a sample is
+$x = \mu_k + \sigma\varepsilon$, $\varepsilon \sim \mathcal{N}(0, I_L)$.
+With equal priors and isotropic noise the posterior is available in closed form,
+\begin{equation}
+p(y=k \mid x) \propto \exp\!\big(-\|x-\mu_k\|^2 / 2\sigma^2\big),
+\label{eq:true_posterior}
+\end{equation}
+so $H[p(y\mid x)]$---the aleatoric ground truth---is known for every sample.
+The knobs are then immediate: $a$ scales $\sigma$ between $0.35$ and $2.2$,
+raising class overlap; $e$ shrinks the training set geometrically from $8192$ to
+$96$ samples, which by construction leaves \eqref{eq:true_posterior} untouched.
+
+\subsection{Procedure}
+
+The interventional diagnostic fits one hybrid model per grid point, computes
+\eqref{eq:decomposition} on a held-out test set from $30$ MC weight draws,
+regresses the channels on $(e,a)$, and reports $\kappa$ and the selectivities.
+The retrospective diagnostic loads a checkpoint, computes the same
+decomposition, and evaluates the four necessary conditions. Both are a single
+command in the accompanying implementation and add no training cost beyond the
+MC passes already required for inference.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Experiments}
+\label{sec:experiments}
+% ─────────────────────────────────────────────────────────────────
+
+\subsection{Interventional: the decomposition does not track its causes}
+\label{sub:sweep}
+
+We sweep $e, a \in \{0, 0.25, 0.5, 0.75, 1\}$ over three seeds ($75$ fitted
+models), with $C=5$, $L=128$, and the same hybrid loss, KL warm-up and evidence
+cap used by the ECG models of Sec.~\ref{sub:retro}, so that a conclusion drawn
+here transfers. Table~\ref{tab:response} reports the response matrix and
+Fig.~\ref{fig:response} shows it.
+
+\begin{table}[!t]
+\centering
+\caption{Response of each channel to each intervention (slope, nats per unit
+knob; $R^2$ of the fit). Ground truth is separable; the model is not.}
+\label{tab:response}
+\begin{tabular}{lrrr}
+\toprule
+Channel & $\partial/\partial e$ & $\partial/\partial a$ & $R^2$ \\
+\midrule
+$\Uep$ (weights)      & $-0.0016$ & $-0.0004$ & 0.35 \\
+$\Udist$ (vacuity)    & $0.0763$  & $0.0444$  & 0.75 \\
+$\Ual$ (model)        & $0.3066$  & $0.4190$  & 0.77 \\
+\midrule
+$H[p(y|x)]$ (truth)   & $0.0010$  & $1.2871$  & 0.97 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{response_matrix.pdf}
+\caption{Which cause moves which channel. The ground-truth aleatoric entropy
+responds only to the aleatoric intervention. The model's aleatoric channel
+responds almost as strongly to the epistemic intervention as to its own.}
+\label{fig:response}
+\end{figure}
+
+Three findings follow. First, \textbf{the experiment is well posed}: the
+ground-truth conditional entropy responds to $a$ with slope $1.287$ and to $e$
+with slope $0.001$, a selectivity of $0.999$. Any failure below is the model's.
+
+Second, \textbf{the model's aleatoric channel absorbs epistemic ignorance}. Its
+response to the epistemic knob ($0.307$) is of the same order as its response to
+the aleatoric knob ($0.419$), a selectivity of $0.577$---barely above the $0.5$
+of a channel that cannot tell the causes apart. Fig.~\ref{fig:crosstalk} shows
+this directly: at zero aleatoric level, where the true aleatoric entropy is
+$0.006$ nats, the model's aleatoric channel spans $0.45$ nats purely as a
+function of how much training data it was given.
+
+Third, \textbf{the weight channel is inert}. Its slopes are $-0.002$ and
+$-0.000$: not merely small but of the wrong sign, and with $R^2 = 0.35$
+consistent with noise. The Bayesian half of the hybrid contributes nothing to
+the decomposition it is there to provide.
+
+The resulting condition number is $\kappa = 4.85$ against $1.75$ for the same
+analysis with the ground-truth aleatoric row substituted in, and the verdict
+under Proposition~\ref{prop:identifiability} is cross-talk: not identifiable.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{crosstalk.pdf}
+\caption{The model's aleatoric channel against both knobs. Ground truth (dashed)
+depends on the aleatoric level alone; the model's curves fan out with the
+epistemic level, and that vertical spread is uncertainty attributed to noise
+that was in fact caused by lack of data.}
+\label{fig:crosstalk}
+\end{figure}
+
+\subsection{Retrospective: five published ECG hybrids}
+\label{sub:retro}
+
+We apply the retrospective diagnostic to five hybrid Bayesian--evidential
+classifiers trained on MIT-BIH \cite{moody2001impact,goldberger2000physiobank}
+under the AAMI mapping \cite{dechazal2004automatic}, one per seed
+($42$--$46$), from a previously published configuration. Evaluation uses $3000$
+in-distribution test segments and $30$ MC draws.
+Table~\ref{tab:retro} reports the outcome.
+
+\begin{table}[!t]
+\centering
+\caption{Retrospective diagnostic on five trained MIT-BIH hybrids (test split).
+$\sigma_q/\sigma_p$ is posterior contraction, $\mathrm{cv}$ its coefficient of
+variation across the layer. All five are rejected.}
+\label{tab:retro}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrrl}
+\toprule
+Seed & $\Uep$ & $\Udist$ & $\Ual$ & $\sigma_q/\sigma_p$ & cv & Mechanism \\
+\midrule
+42 & 0.00019 & 0.0710 & 0.640 & 0.028 & 0.0016 & collapse \\
+43 & 0.00025 & 0.0703 & 0.649 & 0.028 & 0.0013 & collapse \\
+44 & 0.02011 & 0.0747 & 0.645 & 0.918 & 0.0154 & at prior \\
+45 & 0.00023 & 0.0703 & 0.660 & 0.028 & 0.0013 & collapse \\
+46 & 0.02141 & 0.0763 & 0.675 & 0.392 & 0.0129 & unstructured \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{retrospective_channels.pdf}
+\caption{Channel magnitudes of the trained MIT-BIH hybrids, log scale. The
+weight channel sits two to three orders of magnitude below the others in three
+of five seeds.}
+\label{fig:retro}
+\end{figure}
+
+All five models are rejected, by two distinct mechanisms. In seeds $42$, $43$
+and $45$ the variational posterior has \textbf{collapsed}: $\sigma_q/\sigma_p =
+0.028$, essentially its initialisation, so the layer is deterministic and $\Uep$
+falls to $2\times10^{-4}$ nats---$0.03\%$ of the predictive entropy. In seed
+$44$ the opposite happened: $\sigma_q/\sigma_p = 0.918$, the KL term won and the
+posterior sits on the prior, so the $0.020$ nats of ``epistemic uncertainty''
+it reports is prior noise, not learned knowledge. Seed $46$ is intermediate.
+
+The coefficient of variation is the most telling column: it never exceeds
+$0.016$ in any seed. Whatever the posterior converged to, it assigned
+essentially the same variance to every weight in the layer. A posterior with one
+effective degree of freedom cannot encode where the model is ignorant---only how
+much, globally.
+
+We stress that these are not failed models. Their classification and calibration
+metrics are those reported at publication; the failure is invisible to accuracy,
+macro-F1, ECE and OOD-AUROC alike, which is exactly why a dedicated diagnostic is
+needed. We also note that the outcome is \emph{seed-dependent} in mechanism
+though not in verdict: the same configuration, data and protocol yield a
+collapsed posterior or a prior-bound one depending on initialisation, so a
+decomposition claim validated on one seed need not hold on the next.
+
+\subsection{Channel entanglement is not the binding constraint}
+
+Rank correlations between $\Uep$ and $\Udist$ across inputs range from $-0.42$ to
+$+0.13$, well within the entanglement threshold. The two channels are not
+redundant with each other; the problem is that one of them is empty. This
+matters practically: remedies aimed at decorrelating the channels would address
+the wrong failure.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Discussion}
+\label{sec:discussion}
+% ─────────────────────────────────────────────────────────────────
+
+\paragraph{What should be reported}
+The results do not imply that hybrid models are useless---their predictive and
+OOD behaviour is unaffected---but that the \emph{decomposition} they report
+should not be acted upon without evidence. We suggest that any paper reporting
+separated epistemic and aleatoric uncertainties include the retrospective
+diagnostic, which costs nothing beyond inference already performed.
+
+\paragraph{Why the collapse happens}
+The KL weight in the hybrid objective is annealed to a small maximum, which
+leaves the fit term free to drive $\sigma_q$ towards zero; the opposite regime
+over-weights the KL and pins $\sigma_q$ to the prior. Between the two lies a
+narrow band, and nothing in the training procedure targets it. This suggests the
+degeneracy is a property of the objective rather than of a particular run, and
+that KL scheduling for hybrid models deserves the attention it has received for
+variational autoencoders \cite{bowman2016generating}.
+
+\paragraph{Consequence for guarantees}
+If the decomposition cannot be relied upon, safety claims should not rest on it.
+Distribution-free conformal prediction provides coverage without assuming the
+model's uncertainty is correctly attributed, and is therefore the appropriate
+fallback exactly where this diagnostic fails---a complementarity we develop
+elsewhere.
+
+\paragraph{Limitations}
+The retrospective evaluation covers one dataset (MIT-BIH), one backbone family
+and one hybrid configuration; PTB-XL replication is outstanding and any claim of
+generality is suspended on it. The synthetic generator realises
+Definition~\ref{def:interventions} through observation noise and sample size,
+which are not the only routes to the two uncertainties. Proposition~\ref{prop:identifiability}
+is a criterion we adopt rather than derive, and the thresholds ($\kappa \le 5$,
+selectivity $\ge 0.6$) are conventions; the qualitative verdicts reported here
+are insensitive to them, but a formal treatment would fix them principledly.
+
+% ─────────────────────────────────────────────────────────────────
+\section{Conclusion}
+\label{sec:conclusion}
+% ─────────────────────────────────────────────────────────────────
+
+Hybrid Bayesian--evidential models contain two epistemic channels and one
+observable, so their epistemic/aleatoric decomposition is not determined by the
+predictive distribution. Making identifiability operational as the response of
+each channel to controlled interventions, we found that a fitted hybrid routes
+$42\%$ of its aleatoric response to the epistemic cause, and that its weight
+channel does not respond at all. Applied to five published ECG hybrids, the same
+diagnostic rejects every one, through posterior collapse in three seeds and a
+prior-bound posterior in the others, with the reported epistemic uncertainty
+carrying at most $2.8\%$ of the predictive entropy. The decomposition is not
+free: it must be earned, and it can be tested. We provide the test.
+
+\section*{Reproducibility}
+The decomposition, the generator, the diagnostic and the figures are
+implemented in the accompanying code; every number in
+Sec.~\ref{sec:experiments} is produced by two commands documented in the
+repository.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references_ecg_uncertainty}
+
+\end{document}
